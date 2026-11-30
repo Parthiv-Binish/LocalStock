@@ -1,0 +1,38 @@
+package com.localstock.app.data
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS invoices (
+            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, invoiceNumber TEXT NOT NULL,
+            createdAt INTEGER NOT NULL, customerName TEXT, customerPhone TEXT,
+            subtotalPaise INTEGER NOT NULL, discountPaise INTEGER NOT NULL, taxPaise INTEGER NOT NULL,
+            totalPaise INTEGER NOT NULL, paymentMethod TEXT NOT NULL, status TEXT NOT NULL, notes TEXT)""")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_invoices_invoiceNumber ON invoices(invoiceNumber)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_invoices_createdAt ON invoices(createdAt)")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS invoice_lines (
+            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, invoiceId INTEGER NOT NULL, productId INTEGER NOT NULL,
+            productName TEXT NOT NULL, sku TEXT NOT NULL, barcode TEXT, quantity INTEGER NOT NULL,
+            unitPricePaise INTEGER NOT NULL, unitCostPaise INTEGER NOT NULL, discountPaise INTEGER NOT NULL,
+            taxRateBasisPoints INTEGER NOT NULL, taxPaise INTEGER NOT NULL, lineTotalPaise INTEGER NOT NULL)""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_invoice_lines_invoiceId ON invoice_lines(invoiceId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_invoice_lines_productId ON invoice_lines(productId)")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS payments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, invoiceId INTEGER NOT NULL, method TEXT NOT NULL,
+            amountPaise INTEGER NOT NULL, reference TEXT, paidAt INTEGER NOT NULL)""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_payments_invoiceId ON payments(invoiceId)")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS stock_movements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, productId INTEGER NOT NULL, productNameSnapshot TEXT NOT NULL,
+            quantityDelta INTEGER NOT NULL, reason TEXT NOT NULL, referenceId INTEGER, note TEXT, createdAt INTEGER NOT NULL)""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_stock_movements_productId ON stock_movements(productId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_stock_movements_createdAt ON stock_movements(createdAt)")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS customers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, phone TEXT, email TEXT, address TEXT,
+            createdAt INTEGER NOT NULL)""")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_customers_phone ON customers(phone)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS app_settings (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS invoice_counters (dateKey TEXT NOT NULL PRIMARY KEY, lastNumber INTEGER NOT NULL)")
+    }
+}
