@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,6 +45,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.localstock.app.data.*
 import com.localstock.app.backup.DatabaseBackup
+import com.localstock.app.documents.InvoicePdf
 import android.app.Activity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,7 +62,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { INVENTORY, BILLING, SCANNER, ADD, BACKUP }
+private enum class Screen { INVENTORY, BILLING, SCANNER, ADD, BACKUP, HISTORY }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,6 +90,7 @@ private fun LocalStockApp(db: LocalStockDatabase) {
                 NavigationBarItem(selected = screen == Screen.INVENTORY, onClick = { screen = Screen.INVENTORY }, icon = { Icon(Icons.Default.Inventory2, null) }, label = { Text("Stock") })
                 NavigationBarItem(selected = screen == Screen.BILLING, onClick = { screen = Screen.BILLING }, icon = { Icon(Icons.Default.PointOfSale, null) }, label = { Text("Billing") })
                 NavigationBarItem(selected = screen == Screen.SCANNER, onClick = { screen = Screen.SCANNER }, icon = { Icon(Icons.Default.QrCodeScanner, null) }, label = { Text("Scan") })
+                NavigationBarItem(selected = screen == Screen.HISTORY, onClick = { screen = Screen.HISTORY }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("Sales") })
             }
         },
         floatingActionButton = {
@@ -124,6 +127,7 @@ private fun LocalStockApp(db: LocalStockDatabase) {
                     onManual = { screen = Screen.ADD }
                 )
                 Screen.BILLING -> BillingScreen(db, products, onMessage = { message = it })
+                Screen.HISTORY -> InvoiceHistoryScreen(db)
                 Screen.BACKUP -> BackupScreen(db)
             }
         }
@@ -324,6 +328,49 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
         },
         modifier = Modifier.fillMaxWidth()
     ) { Text(if (busy) "Saving bill…" else "Complete sale") }
+}
+
+@Composable
+private fun InvoiceHistoryScreen(db: LocalStockDatabase) {
+    val context = LocalContext.current
+    val invoices by db.commerceDao().observeInvoices().collectAsStateWithLifecycle(initialValue = emptyList())
+    val scope = rememberCoroutineScope()
+    var selectedInvoice by remember { mutableStateOf<Invoice?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val invoice = selectedInvoice
+        if (uri != null && invoice != null) scope.launch {
+            try {
+                val lines = withContext(Dispatchers.IO) { db.commerceDao().linesForInvoice(invoice.id) }
+                withContext(Dispatchers.IO) { InvoicePdf.write(context, uri, invoice, lines, "My Store") }
+                status = "Invoice PDF saved."
+            } catch (e: Exception) { status = e.message ?: "Could not create invoice PDF." }
+        }
+    }
+    Text("Sales history", style = MaterialTheme.typography.headlineSmall)
+    Text("${invoices.size} invoices", style = MaterialTheme.typography.bodySmall)
+    status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    if (invoices.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("No completed sales yet. Your invoices will appear here.")
+        }
+    } else {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(invoices, key = { it.id }) { invoice ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(invoice.invoiceNumber, style = MaterialTheme.typography.titleMedium)
+                        Text(java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(invoice.createdAt)))
+                        Text("₹${"%.2f".format(invoice.totalPaise / 100.0)} • ${invoice.paymentMethod} • ${invoice.status}")
+                        TextButton(onClick = {
+                            selectedInvoice = invoice
+                            pdfLauncher.launch("${invoice.invoiceNumber}.pdf")
+                        }) { Text("Export invoice PDF") }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
