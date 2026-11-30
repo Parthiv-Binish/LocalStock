@@ -15,6 +15,7 @@ data class CheckoutInput(
     val customerPhone: String? = null,
     val discountPaise: Long = 0,
     val taxRateBasisPoints: Int = 0,
+    val taxInclusive: Boolean = false,
     val paymentReference: String? = null
 )
 data class CheckoutResult(val invoiceId: Long, val invoiceNumber: String, val totalPaise: Long)
@@ -37,8 +38,8 @@ class CheckoutRepository(private val db: LocalStockDatabase) {
             val subtotal = snapshots.sumOf { (line, _, prices) -> Math.multiplyExact(prices.first, line.quantity.toLong()) }
             require(input.discountPaise <= subtotal) { "Discount cannot exceed subtotal." }
             val taxable = subtotal - input.discountPaise
-            val tax = MoneyMath.taxPaise(taxable, input.taxRateBasisPoints)
-            val total = Math.addExact(taxable, tax)
+            val tax = if (input.taxInclusive) MoneyMath.inclusiveTaxPaise(taxable, input.taxRateBasisPoints) else MoneyMath.taxPaise(taxable, input.taxRateBasisPoints)
+            val total = if (input.taxInclusive) taxable else Math.addExact(taxable, tax)
             val now = System.currentTimeMillis()
             val dateKey = SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(Date(now))
             val nextNumber = db.commerceDao().lastInvoiceNumber(dateKey) + 1
@@ -49,19 +50,19 @@ class CheckoutRepository(private val db: LocalStockDatabase) {
                     customerName = input.customerName?.trim()?.ifBlank { null },
                     customerPhone = input.customerPhone?.trim()?.ifBlank { null },
                     subtotalPaise = subtotal, discountPaise = input.discountPaise,
-                    taxPaise = tax, totalPaise = total, paymentMethod = input.paymentMethod)
+                    taxPaise = tax, taxInclusive = input.taxInclusive, totalPaise = total, paymentMethod = input.paymentMethod)
             )
             val lineRows = snapshots.map { (line, product, prices) ->
                 val gross = Math.multiplyExact(prices.first, line.quantity.toLong())
                 val lineDiscount = if (subtotal == 0L) 0L else BigDecimal.valueOf(input.discountPaise)
                     .multiply(BigDecimal.valueOf(gross)).divide(BigDecimal.valueOf(subtotal), 0, RoundingMode.HALF_UP).longValueExact()
                 val lineTaxable = gross - lineDiscount
-                val lineTax = MoneyMath.taxPaise(lineTaxable, input.taxRateBasisPoints)
+                val lineTax = if (input.taxInclusive) MoneyMath.inclusiveTaxPaise(lineTaxable, input.taxRateBasisPoints) else MoneyMath.taxPaise(lineTaxable, input.taxRateBasisPoints)
                 InvoiceLine(invoiceId = invoiceId, productId = product.id, productName = product.name,
                     sku = product.sku, barcode = product.barcode, quantity = line.quantity,
                     unitPricePaise = prices.first, unitCostPaise = prices.second,
                     discountPaise = lineDiscount, taxRateBasisPoints = input.taxRateBasisPoints,
-                    taxPaise = lineTax, lineTotalPaise = lineTaxable + lineTax)
+                    taxPaise = lineTax, lineTotalPaise = if (input.taxInclusive) lineTaxable else lineTaxable + lineTax)
             }
             db.commerceDao().insertInvoiceLines(lineRows)
             db.commerceDao().insertPayment(Payment(invoiceId = invoiceId, method = input.paymentMethod,
