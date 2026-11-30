@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -71,7 +72,14 @@ class MainActivity : ComponentActivity() {
             "localstock-auto-backup", ExistingPeriodicWorkPolicy.KEEP, backupRequest
         )
         val db = Room.databaseBuilder(applicationContext, LocalStockDatabase::class.java, "localstock.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
-        setContent { LocalStockApp(db) }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFF65D9B4), onPrimary = Color(0xFF062B24),
+                secondary = Color(0xFF9AB7C5), background = Color(0xFF101820),
+                surface = Color(0xFF182631), onSurface = Color(0xFFEAF2F5),
+                surfaceVariant = Color(0xFF263945), onSurfaceVariant = Color(0xFFB8C8D0)
+            )) { LocalStockApp(db) }
+        }
     }
 }
 
@@ -92,6 +100,8 @@ private fun LocalStockApp(db: LocalStockDatabase) {
     var message by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var agreementAccepted by remember { mutableStateOf(context.getSharedPreferences("localstock_legal", android.content.Context.MODE_PRIVATE).getBoolean("accepted_v1", false)) }
+    var showPrivacy by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -183,6 +193,37 @@ private fun LocalStockApp(db: LocalStockDatabase) {
         SnackbarHost(hostState = remember { SnackbarHostState() })
         Text(msg, modifier = Modifier.padding(8.dp), color = MaterialTheme.colorScheme.primary)
     }
+    if (!agreementAccepted) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Welcome to LocalStock") },
+            text = { Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Before you continue, please review how LocalStock works.", style = MaterialTheme.typography.titleSmall)
+                Text("LocalStock stores your inventory, sales, invoices and settings on this device. No account is required.")
+                Text("If you use barcode lookup, only the barcode is sent to our Render catalogue service and public product catalogues. Product details may be incomplete or inaccurate and must be checked.")
+                Text("You are responsible for prices, GST, invoice compliance, backups and protecting exported business data.")
+                Text("LocalStock does not process UPI, card or bank payments. Payment methods are recorded for bookkeeping only.")
+                TextButton(onClick = { showPrivacy = true }) { Text("Read privacy and data details") }
+            } },
+            confirmButton = { TextButton(onClick = {
+                context.getSharedPreferences("localstock_legal", android.content.Context.MODE_PRIVATE).edit().putBoolean("accepted_v1", true).apply()
+                agreementAccepted = true
+            }) { Text("Agree and continue") } }
+        )
+    }
+    if (showPrivacy) AlertDialog(
+        onDismissRequest = { showPrivacy = false },
+        title = { Text("Privacy and data use") },
+        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("On-device data: products, prices, stock, invoices, sales and optional customer details stay in the local app database.")
+            Text("Online lookup: the scanned barcode is sent to LocalStock's Render API. The API checks Open Food Facts, Open Products Facts, Open Beauty Facts, Open Pet Food Facts and UPCitemdb Trial. Those providers receive the barcode and normal network metadata.")
+            Text("The lookup API is designed not to store product lookup history or business records. Hosting providers may keep operational logs under their own policies.")
+            Text("Camera access is used for barcode scanning. Internet is used for optional catalogue lookup. You can continue manually or use the app offline.")
+            Text("Exported backups may contain sensitive business/customer data. Store them securely. App-private backups may be lost if the app is uninstalled or the device is lost.")
+            Text("This is a plain-language in-app summary. Full draft: docs/PRIVACY_POLICY.md in the LocalStock repository.")
+        } },
+        confirmButton = { TextButton(onClick = { showPrivacy = false }) { Text("Close") } }
+    )
 }
 
 @Composable
@@ -626,6 +667,11 @@ private fun SettingsScreen(db: LocalStockDatabase) {
         }
         Text("Tax settings are configurable. Confirm your GST registration and applicable tax rates with your accountant.")
         status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        HorizontalDivider()
+        Text("Privacy, agreement & security", style = MaterialTheme.typography.titleMedium)
+        Text("Your business data is stored locally. Exported backups are not password protected; keep them in a secure location.", style = MaterialTheme.typography.bodySmall)
+        Text("Catalogue lookup sends only the barcode to the LocalStock Render API and configured public catalogues.", style = MaterialTheme.typography.bodySmall)
+        Text("Review the privacy policy and user agreement drafts in the repository before commercial deployment.", style = MaterialTheme.typography.bodySmall)
         Button(onClick = {
             val gst = defaultGst.toDoubleOrNull()
             val threshold = lowStock.toIntOrNull()
