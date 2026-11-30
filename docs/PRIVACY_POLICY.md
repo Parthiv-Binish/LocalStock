@@ -4,7 +4,7 @@
 **Product:** LocalStock Android inventory and billing application.
 
 ## 1. Data stored on your device
-Inventory records, product barcodes, purchase and selling prices, stock movements, invoices, sales, customer details you choose to enter, shop settings and backups are stored in the app's local database and app-private storage. LocalStock does not require an account.
+Inventory records, product barcodes, purchase and selling prices, stock movements, invoices, sales, customer details you choose to enter, shop settings and backups are stored in the app's local database and app-private storage. LocalStock does not require an account. The current local Room database is protected by Android app sandboxing but is not yet encrypted with SQLCipher; exported ZIP backups are also not password-encrypted.
 
 ## 2. Barcode catalogue lookup
 When you request product details for a barcode, LocalStock sends only that barcode to the LocalStock Catalogue API hosted on Render. The API may query Open Food Facts, Open Products Facts, Open Beauty Facts, Open Pet Food Facts and UPCitemdb Trial. These providers receive the barcode and ordinary network metadata such as IP address. Do not send customer details, invoices or shop financial information through this lookup.
