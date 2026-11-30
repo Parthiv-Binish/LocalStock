@@ -57,7 +57,7 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val db = Room.databaseBuilder(applicationContext, LocalStockDatabase::class.java, "localstock.db").addMigrations(MIGRATION_1_2).build()
+        val db = Room.databaseBuilder(applicationContext, LocalStockDatabase::class.java, "localstock.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
         setContent { LocalStockApp(db) }
     }
 }
