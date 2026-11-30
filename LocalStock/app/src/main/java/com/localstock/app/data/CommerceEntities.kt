@@ -14,6 +14,7 @@ data class Invoice(
     val subtotalPaise: Long,
     val discountPaise: Long = 0,
     val taxPaise: Long = 0,
+    val taxInclusive: Boolean = false,
     val totalPaise: Long,
     val paymentMethod: String,
     val status: String = "COMPLETED",
