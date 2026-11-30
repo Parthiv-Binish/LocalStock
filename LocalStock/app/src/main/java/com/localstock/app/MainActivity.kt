@@ -358,6 +358,7 @@ private fun AddProductScreen(db: LocalStockDatabase, initialBarcode: String, onS
     }
 }
 
+@OptIn(androidx.camera.core.ExperimentalGetImage::class)
 @Composable
 private fun ScannerScreen(onBarcode: (String) -> Unit, onManual: () -> Unit) {
     val context = LocalContext.current
