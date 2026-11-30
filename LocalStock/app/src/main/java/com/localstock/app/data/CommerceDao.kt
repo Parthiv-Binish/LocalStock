@@ -31,4 +31,8 @@ interface CommerceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveInvoiceCounter(counter: InvoiceCounter)
     @Query("SELECT COALESCE(SUM(totalPaise), 0) FROM invoices WHERE status = 'COMPLETED' AND createdAt >= :from AND createdAt < :until") suspend fun salesTotalBetween(from: Long, until: Long): Long
     @Query("SELECT COUNT(*) FROM invoices WHERE status = 'COMPLETED' AND createdAt >= :from AND createdAt < :until") suspend fun salesCountBetween(from: Long, until: Long): Int
+    @Query("SELECT paymentMethod, SUM(totalPaise) AS totalPaise, COUNT(*) AS billCount FROM invoices WHERE status = 'COMPLETED' AND createdAt >= :from AND createdAt < :until GROUP BY paymentMethod ORDER BY totalPaise DESC")
+    suspend fun paymentSummary(from: Long, until: Long): List<PaymentSummary>
+    @Query("SELECT l.productName AS productName, SUM(l.quantity) AS quantitySold, SUM(l.lineTotalPaise) AS revenuePaise, SUM(l.unitCostPaise * l.quantity) AS costPaise FROM invoice_lines l INNER JOIN invoices i ON i.id = l.invoiceId WHERE i.status = 'COMPLETED' AND i.createdAt >= :from AND i.createdAt < :until GROUP BY l.productId, l.productName ORDER BY revenuePaise DESC LIMIT 10")
+    suspend fun topProducts(from: Long, until: Long): List<ProductSalesSummary>
 }
