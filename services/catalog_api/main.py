@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Query
+from fastapi.responses import JSONResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 
@@ -39,7 +40,7 @@ async def security_headers_and_limits(request: Request, call_next):
     while bucket and now - bucket[0] > 60:
         bucket.popleft()
     if request.url.path == "/v1/lookup" and len(bucket) >= RATE_LIMIT:
-        raise HTTPException(status_code=429, detail="Lookup limit reached. Wait a minute and try again.")
+        return JSONResponse(status_code=429, content={"detail": "Lookup limit reached. Wait a minute and try again."})
     if request.url.path == "/v1/lookup":
         bucket.append(now)
     response = await call_next(request)
@@ -149,12 +150,14 @@ async def lookup(barcode: str = Query(..., min_length=8, max_length=14)):
     async with semaphore:
         timeout = httpx.Timeout(4.0, connect=2.5)
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-            for label, host in providers:
-                checked.append(label)
-                result = await lookup_facts(client, code, host, label)
-                if result:
-                    break
-            if result is None and code.isdigit():
+            checked.extend(label for label, _ in providers)
+            # Query independent catalogues concurrently to keep scan-to-form latency low.
+            candidates = await asyncio.gather(
+                *(lookup_facts(client, code, host, label) for label, host in providers),
+                return_exceptions=True
+            )
+            result = next((candidate for candidate in candidates if isinstance(candidate, dict)), None)
+            if result is None:
                 checked.append("UPCitemdb Trial")
                 result = await lookup_upcitemdb(client, code)
     if len(cache) >= MAX_CACHE:
