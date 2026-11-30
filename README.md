@@ -16,10 +16,11 @@ Offline-first Android inventory and point-of-sale application for small retail s
 ## Repository layout
 
 - `.github/workflows/android-build.yml` — cloud Android build and test workflow.
-- `starter/LocalStock-Android-Starter.zip.b64` — source archive staged for extraction by the first workflow run.
-- `LocalStock/` — extracted Android project, created by the workflow.
+- `LocalStock/` — Android application source.
+- `docs/` — architecture, requirements, testing/release, and privacy documentation.
+- `.github/workflows/android-build.yml` — cloud Android build and test workflow.
 
-The initial archive is retained in Git history for traceability. Once extracted, the workflow commits the source project to `main`.
+The starter archive was extracted into the repository by the initial workflow run and is retained in Git history for traceability.
 
 ## Build in the cloud
 
