@@ -110,6 +110,32 @@ async def lookup_facts(client: httpx.AsyncClient, barcode: str, host: str, label
     data = await get_json(client, url, {"fields": "code,product_name,product_name_en,brands,categories,quantity,image_front_url"})
     return facts_product(data, label) if data else None
 
+async def lookup_everything_facts(client: httpx.AsyncClient, barcode: str):
+    # Universal endpoint redirects to the matching Open Facts database.
+    url = f"https://world.openfoodfacts.org/api/v3/product/{barcode}"
+    data = await get_json(client, url, {"product_type": "all", "fields": "product_name,product_name_en,brands,categories,quantity,image_front_url"})
+    if not data:
+        return None
+    product = data.get("product") if isinstance(data.get("product"), dict) else None
+    return facts_product({"status": 1, "product": product}, "Open Facts (universal)") if product else None
+
+async def lookup_off_text(client: httpx.AsyncClient, query: str):
+    data = await get_json(client, "https://world.openfoodfacts.org/cgi/search.pl", {
+        "search_terms": query, "search_simple": "1", "action": "process",
+        "json": "1", "page_size": "8",
+        "fields": "product_name,brands,categories,quantity,image_front_url,code"
+    })
+    products = data.get("products") if data else None
+    if not isinstance(products, list):
+        return []
+    results = []
+    for p in products:
+        item = facts_product({"status": 1, "product": p}, "Open Food Facts Search")
+        if item:
+            item["barcode"] = clean(p.get("code"), 32)
+            results.append(item)
+    return results
+
 async def lookup_upcitemdb(client: httpx.AsyncClient, barcode: str):
     # Public trial endpoint: small daily quota and numeric UPC/EAN support.
     data = await get_json(client, "https://api.upcitemdb.com/prod/trial/lookup", {"upc": barcode})
@@ -136,6 +162,16 @@ async def lookup_upcitemdb(client: httpx.AsyncClient, barcode: str):
 async def health():
     return {"status": "ok", "service": "localstock-catalogue", "version": APP_VERSION}
 
+@app.get("/v1/search")
+async def search_products(q: str = Query(..., min_length=2, max_length=80)):
+    query = " ".join(q.split())
+    timeout = httpx.Timeout(6.0, connect=3.0)
+    async with semaphore:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            results = await lookup_off_text(client, query)
+    return {"query": query, "results": results, "source": "Open Food Facts Search"}
+
+
 @app.get("/v1/lookup", response_model=LookupResponse)
 async def lookup(barcode: str = Query(..., min_length=8, max_length=14)):
     code = barcode.strip()
@@ -158,18 +194,22 @@ async def lookup(barcode: str = Query(..., min_length=8, max_length=14)):
     result = None
     async with semaphore:
         timeout = httpx.Timeout(4.0, connect=2.5)
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-            checked.extend(label for label, _ in providers)
-            # Query independent catalogues concurrently to keep scan-to-form latency low.
-            candidates = await asyncio.gather(
-                *(lookup_facts(client, code, host, label) for label, host in providers),
-                return_exceptions=True
-            )
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            # Query independent public catalogues concurrently and follow cross-database redirects.
+            jobs = [*(lookup_facts(client, code, host, label) for label, host in providers), lookup_everything_facts(client, code)]
+            labels = [label for label, _ in providers] + ["Open Facts (universal)"]
+            candidates = await asyncio.gather(*jobs, return_exceptions=True)
             result = next((candidate for candidate in candidates if isinstance(candidate, dict)), None)
-            checked = [label + (": match" if isinstance(candidate, dict) else ": no match" if candidate is None else ": provider error") for (label, _), candidate in zip(providers, candidates)]
+            checked = [
+                label + (": match" if isinstance(candidate, dict) else ": provider error" if isinstance(candidate, Exception) else ": no match")
+                for label, candidate in zip(labels, candidates)
+            ]
             if result is None:
-                checked.append("UPCitemdb Trial")
-                result = await lookup_upcitemdb(client, code)
+                try:
+                    result = await lookup_upcitemdb(client, code)
+                    checked.append("UPCitemdb Trial: match" if result else "UPCitemdb Trial: no match")
+                except Exception:
+                    checked.append("UPCitemdb Trial: provider error")
     if len(cache) >= MAX_CACHE:
         oldest = min(cache, key=lambda k: cache[k][0])
         cache.pop(oldest, None)
