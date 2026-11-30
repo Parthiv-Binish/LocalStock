@@ -32,13 +32,12 @@ class CheckoutRepository(private val db: LocalStockDatabase) {
             val snapshots = input.lines.map { line ->
                 val product = db.productDao().byId(line.productId) ?: error("A product in this bill no longer exists.")
                 require(product.stockQty >= line.quantity) { "Insufficient stock for ${product.name}." }
-                Triple(line, product, rupeesToPaise(product.sellingPrice) to rupeesToPaise(product.purchasePrice))
+                Triple(line, product, MoneyMath.rupeesToPaise(product.sellingPrice) to MoneyMath.rupeesToPaise(product.purchasePrice))
             }
             val subtotal = snapshots.sumOf { (line, _, prices) -> Math.multiplyExact(prices.first, line.quantity.toLong()) }
             require(input.discountPaise <= subtotal) { "Discount cannot exceed subtotal." }
             val taxable = subtotal - input.discountPaise
-            val tax = BigDecimal.valueOf(taxable).multiply(BigDecimal.valueOf(input.taxRateBasisPoints.toLong()))
-                .divide(BigDecimal.valueOf(10000), 0, RoundingMode.HALF_UP).longValueExact()
+            val tax = MoneyMath.taxPaise(taxable, input.taxRateBasisPoints)
             val total = Math.addExact(taxable, tax)
             val now = System.currentTimeMillis()
             val dateKey = SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(Date(now))
@@ -57,8 +56,7 @@ class CheckoutRepository(private val db: LocalStockDatabase) {
                 val lineDiscount = if (subtotal == 0L) 0L else BigDecimal.valueOf(input.discountPaise)
                     .multiply(BigDecimal.valueOf(gross)).divide(BigDecimal.valueOf(subtotal), 0, RoundingMode.HALF_UP).longValueExact()
                 val lineTaxable = gross - lineDiscount
-                val lineTax = BigDecimal.valueOf(lineTaxable).multiply(BigDecimal.valueOf(input.taxRateBasisPoints.toLong()))
-                    .divide(BigDecimal.valueOf(10000), 0, RoundingMode.HALF_UP).longValueExact()
+                val lineTax = MoneyMath.taxPaise(lineTaxable, input.taxRateBasisPoints)
                 InvoiceLine(invoiceId = invoiceId, productId = product.id, productName = product.name,
                     sku = product.sku, barcode = product.barcode, quantity = line.quantity,
                     unitPricePaise = prices.first, unitCostPaise = prices.second,
@@ -81,8 +79,4 @@ class CheckoutRepository(private val db: LocalStockDatabase) {
         }
     }
 
-    private fun rupeesToPaise(value: Double): Long {
-        require(value.isFinite() && value >= 0.0) { "Product prices must be valid non-negative amounts." }
-        return BigDecimal.valueOf(value).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
-    }
 }
