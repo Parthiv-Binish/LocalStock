@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,13 +65,21 @@ import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         val backupRequest = PeriodicWorkRequestBuilder<AutoBackupWorker>(24, TimeUnit.HOURS).build()
         WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
             "localstock-auto-backup", ExistingPeriodicWorkPolicy.KEEP, backupRequest
         )
         val db = Room.databaseBuilder(applicationContext, LocalStockDatabase::class.java, "localstock.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
-        setContent { LocalStockApp(db) }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFF65D9B4), onPrimary = Color(0xFF062B24),
+                secondary = Color(0xFF9AB7C5), background = Color(0xFF101820),
+                surface = Color(0xFF182631), onSurface = Color(0xFFEAF2F5),
+                surfaceVariant = Color(0xFF263945), onSurfaceVariant = Color(0xFFB8C8D0)
+            )) { LocalStockApp(db) }
+        }
     }
 }
 
@@ -90,6 +100,8 @@ private fun LocalStockApp(db: LocalStockDatabase) {
     var message by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var agreementAccepted by remember { mutableStateOf(context.getSharedPreferences("localstock_legal", android.content.Context.MODE_PRIVATE).getBoolean("accepted_v1", false)) }
+    var showPrivacy by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -181,6 +193,38 @@ private fun LocalStockApp(db: LocalStockDatabase) {
         SnackbarHost(hostState = remember { SnackbarHostState() })
         Text(msg, modifier = Modifier.padding(8.dp), color = MaterialTheme.colorScheme.primary)
     }
+    if (!agreementAccepted) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Welcome to LocalStock") },
+            text = { Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Before you continue, please review how LocalStock works.", style = MaterialTheme.typography.titleSmall)
+                Text("LocalStock stores your inventory, sales, invoices and settings on this device. No account is required.")
+                Text("If you use barcode lookup, only the barcode is sent to our Render catalogue service and public product catalogues. Product details may be incomplete or inaccurate and must be checked.")
+                Text("You are responsible for prices, GST, invoice compliance, backups and protecting exported business data.")
+                Text("Security notice: the current local database and exported backup ZIP are not yet encrypted. Use a trusted, screen-locked device and protect exported files. Do not store highly sensitive customer data until encryption is implemented.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Text("LocalStock does not process UPI, card or bank payments. Payment methods are recorded for bookkeeping only.")
+                TextButton(onClick = { showPrivacy = true }) { Text("Read privacy and data details") }
+            } },
+            confirmButton = { TextButton(onClick = {
+                context.getSharedPreferences("localstock_legal", android.content.Context.MODE_PRIVATE).edit().putBoolean("accepted_v1", true).apply()
+                agreementAccepted = true
+            }) { Text("Agree and continue") } }
+        )
+    }
+    if (showPrivacy) AlertDialog(
+        onDismissRequest = { showPrivacy = false },
+        title = { Text("Privacy and data use") },
+        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("On-device data: products, prices, stock, invoices, sales and optional customer details stay in the local app database.")
+            Text("Online lookup: the scanned barcode is sent to LocalStock's Render API. The API checks Open Food Facts, Open Products Facts, Open Beauty Facts, Open Pet Food Facts and UPCitemdb Trial. Those providers receive the barcode and normal network metadata.")
+            Text("The lookup API is designed not to store product lookup history or business records. Hosting providers may keep operational logs under their own policies.")
+            Text("Camera access is used for barcode scanning. Internet is used for optional catalogue lookup. You can continue manually or use the app offline.")
+            Text("Exported backups may contain sensitive business/customer data. Store them securely. App-private backups may be lost if the app is uninstalled or the device is lost.")
+            Text("This is a plain-language in-app summary. Full draft: docs/PRIVACY_POLICY.md in the LocalStock repository.")
+        } },
+        confirmButton = { TextButton(onClick = { showPrivacy = false }) { Text("Close") } }
+    )
 }
 
 @Composable
@@ -279,6 +323,9 @@ private fun ProductDetailScreen(db: LocalStockDatabase, product: Product, onBack
 @Composable
 private fun AddProductScreen(db: LocalStockDatabase, initialBarcode: String, onSaved: () -> Unit, onCancel: () -> Unit) {
     var barcode by remember(initialBarcode) { mutableStateOf(initialBarcode) }
+    var lookupLoading by remember { mutableStateOf(false) }
+    var lookupMessage by remember { mutableStateOf<String?>(null) }
+    var lookupDoneFor by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var sku by remember { mutableStateOf("LS-${System.currentTimeMillis().toString().takeLast(8)}") }
     var brand by remember { mutableStateOf("") }
@@ -290,6 +337,32 @@ private fun AddProductScreen(db: LocalStockDatabase, initialBarcode: String, onS
     var quantity by remember { mutableStateOf("0") }
     var low by remember { mutableStateOf("5") }
     var gst by remember { mutableStateOf("0") }
+    val lookupProduct: suspend (String) -> Unit = { code ->
+        if (code.isNotBlank()) {
+            lookupLoading = true
+            lookupMessage = "Looking up product details online…"
+            try {
+                val found = ProductLookupRepository().findByBarcode(code)
+                if (found != null) {
+                    if (name.isBlank()) name = found.name
+                    if (brand.isBlank()) brand = found.brand
+                    if (category.isBlank()) category = found.category
+                    if (unit == "pcs" && found.unit.isNotBlank()) unit = found.unit
+                    lookupMessage = "Product details found via " + found.source + ". Review them, then enter your shop prices and stock."
+                } else {
+                    lookupMessage = "No catalogue match. You can still add this product manually."
+                }
+            } catch (e: Exception) {
+                lookupMessage = (e.message?.takeIf { it.isNotBlank() } ?: "Online lookup unavailable.") + " You can continue manually; inventory remains available."
+            } finally { lookupLoading = false }
+        }
+    }
+    LaunchedEffect(initialBarcode) {
+        if (initialBarcode.isNotBlank() && lookupDoneFor != initialBarcode) {
+            lookupDoneFor = initialBarcode
+            lookupProduct(initialBarcode)
+        }
+    }
     LaunchedEffect(Unit) {
         db.commerceDao().setting("default_low_stock")?.let { low = it }
         db.commerceDao().setting("default_gst_percent")?.let { gst = it }
@@ -301,6 +374,13 @@ private fun AddProductScreen(db: LocalStockDatabase, initialBarcode: String, onS
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Add product", style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(barcode, { barcode = it }, Modifier.fillMaxWidth(), label = { Text("Barcode (optional)") }, singleLine = true)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = { scope.launch { lookupProduct(barcode) } }, enabled = barcode.isNotBlank() && !lookupLoading) {
+                Text("Fetch product details")
+            }
+            if (lookupLoading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        }
+        lookupMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Product name *") }, singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(sku, { sku = it }, Modifier.weight(1f), label = { Text("Internal SKU *") }, singleLine = true)
@@ -588,6 +668,11 @@ private fun SettingsScreen(db: LocalStockDatabase) {
         }
         Text("Tax settings are configurable. Confirm your GST registration and applicable tax rates with your accountant.")
         status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        HorizontalDivider()
+        Text("Privacy, agreement & security", style = MaterialTheme.typography.titleMedium)
+        Text("Your business data is stored locally. Exported backups are not password protected; keep them in a secure location.", style = MaterialTheme.typography.bodySmall)
+        Text("Catalogue lookup sends only the barcode to the LocalStock Render API and configured public catalogues.", style = MaterialTheme.typography.bodySmall)
+        Text("Review the privacy policy and user agreement drafts in the repository before commercial deployment.", style = MaterialTheme.typography.bodySmall)
         Button(onClick = {
             val gst = defaultGst.toDoubleOrNull()
             val threshold = lowStock.toIntOrNull()

@@ -2,7 +2,7 @@ name: Android Build
 
 on:
   push:
-    branches: [main, feature/full-localstock-app]
+    branches: [main, feature/full-localstock-app, feature/product-lookup-ux, feature/catalog-api-security-ui]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -26,6 +26,16 @@ jobs:
           test -f LocalStock/settings.gradle.kts
           test -f LocalStock/app/build.gradle.kts
           echo "Android project source is present."
+
+      - name: Test Render catalogue API
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install and test catalogue API
+        run: |
+          python -m pip install -r services/catalog_api/requirements.txt
+          cd services/catalog_api
+          pytest -q
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

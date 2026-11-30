@@ -2,25 +2,26 @@
 
 Offline-first Android inventory and point-of-sale application for small retail shops.
 
-> **Project status: early development.** The repository currently contains an Android starter archive and a cloud build workflow. This is not yet a production-ready POS system. Do not use it for live business transactions until the release checklist and test suite pass.
+> **Project status: development / testing.** The Android app source is under `LocalStock/`. The current cloud build and test results must be checked before installing. This is not yet a production-ready POS system; do not use it for live business transactions until the release checklist and real-device testing pass.
 
 ## Product principles
 
 - Android-native app built with Kotlin and Jetpack Compose.
 - Local SQLite persistence using Room.
 - Barcode scanning using the device camera and on-device ML Kit.
-- No application backend, cloud database, account, mandatory login, or mandatory internet connection.
+- No cloud database, account, or mandatory login. Inventory, invoices, customers and settings remain on-device. An optional Render-hosted catalogue API is used only for barcode metadata lookup; core inventory and billing work offline.
 - INR (₹) as the initial currency.
-- Full local backup and manual export/import are required before production use.
+- Full local backup and manual export/import are required before production use.\n- Barcode lookup can suggest product name, brand, category, pack image and other catalogue metadata from Open Food Facts, Open Beauty Facts, Open Pet Food Facts and Open Products Facts. Users must confirm suggestions. Purchase cost, selling price, MRP, GST and stock are shop-specific and are never guessed.
 
 ## Repository layout
 
 - `.github/workflows/android-build.yml` — cloud Android build and test workflow.
 - `LocalStock/` — Android application source.
-- `docs/` — architecture, requirements, testing/release, and privacy documentation.
+- `services/catalog_api/` — Render-hosted product metadata aggregator and API tests.
+- `docs/` — architecture, requirements, testing/release, privacy, terms and security documentation.
 - `.github/workflows/android-build.yml` — cloud Android build and test workflow.
 
-The starter archive was extracted into the repository by the initial workflow run and is retained in Git history for traceability.
+The app sends only a barcode to the Render catalogue API after a scan or explicit lookup. The API checks Open Food Facts, Open Products Facts, Open Beauty Facts, Open Pet Food Facts and UPCitemdb Trial. Coverage and accuracy vary, especially for local Indian retail products. Catalogue suggestions must be reviewed; prices, GST, SKU and stock remain shop-controlled. The Render Free service may sleep while idle and the UPCitemdb trial endpoint has limited quota. Provider terms and attribution requirements apply.
 
 ## Build in the cloud
 
