@@ -202,6 +202,7 @@ private fun LocalStockApp(db: LocalStockDatabase) {
                 Text("LocalStock stores your inventory, sales, invoices and settings on this device. No account is required.")
                 Text("If you use barcode lookup, only the barcode is sent to our Render catalogue service and public product catalogues. Product details may be incomplete or inaccurate and must be checked.")
                 Text("You are responsible for prices, GST, invoice compliance, backups and protecting exported business data.")
+                Text("Security notice: the current local database and exported backup ZIP are not yet encrypted. Use a trusted, screen-locked device and protect exported files. Do not store highly sensitive customer data until encryption is implemented.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 Text("LocalStock does not process UPI, card or bank payments. Payment methods are recorded for bookkeeping only.")
                 TextButton(onClick = { showPrivacy = true }) { Text("Read privacy and data details") }
             } },
