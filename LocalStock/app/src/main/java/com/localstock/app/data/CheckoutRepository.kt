@@ -1,8 +1,6 @@
 package com.localstock.app.data
 
 import androidx.room.withTransaction
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,10 +48,11 @@ class CheckoutRepository(private val db: LocalStockDatabase) {
             val subtotal = snapshots.sumOf { (line, _, prices) -> Math.multiplyExact(prices.first, line.quantity.toLong()) }
             require(input.discountPaise <= subtotal) { "Discount cannot exceed subtotal." }
             val taxable = subtotal - input.discountPaise
-            val prepared = snapshots.map { (line, product, prices) ->
-                val gross = Math.multiplyExact(prices.first, line.quantity.toLong())
-                val lineDiscount = if (subtotal == 0L) 0L else BigDecimal.valueOf(input.discountPaise)
-                    .multiply(BigDecimal.valueOf(gross)).divide(BigDecimal.valueOf(subtotal), 0, RoundingMode.HALF_UP).longValueExact()
+            val grossAmounts = snapshots.map { (line, _, prices) -> Math.multiplyExact(prices.first, line.quantity.toLong()) }
+            val discounts = MoneyMath.allocateDiscount(input.discountPaise, grossAmounts)
+            val prepared = snapshots.mapIndexed { index, (line, product, prices) ->
+                val gross = grossAmounts[index]
+                val lineDiscount = discounts[index]
                 val lineTaxable = gross - lineDiscount
                 // A non-zero product GST rate takes precedence; zero uses the bill's configured default.
                 val effectiveRate = product.gstRateBasisPoints.takeIf { it > 0 } ?: input.taxRateBasisPoints
