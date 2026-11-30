@@ -232,7 +232,8 @@ private fun ProductDetailScreen(db: LocalStockDatabase, product: Product, onBack
         Button(onClick = {
             val c = cost.toDoubleOrNull(); val s = selling.toDoubleOrNull(); val m = mrp.toDoubleOrNull() ?: 0.0
             val l = low.toIntOrNull(); val g = gst.toDoubleOrNull()
-            if (name.isBlank() || sku.isBlank() || c == null || s == null || c < 0 || s < 0 || m < 0 || l == null || l < 0 || g == null || g !in 0.0..100.0) {
+            if (name.isBlank() || sku.isBlank() || c == null || s == null || c < 0 || s < 0 || m < 0 ||
+                (mrp.isNotBlank() && mrp.toDoubleOrNull() == null) || l == null || l < 0 || g == null || g !in 0.0..100.0) {
                 error = "Check product name, SKU, prices, stock threshold and GST."
             } else scope.launch {
                 try {
@@ -777,7 +778,7 @@ private fun InvoiceHistoryScreen(db: LocalStockDatabase, onReports: () -> Unit) 
 private fun BackupScreen(db: LocalStockDatabase) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf("Export a complete encrypted-by-transport backup file and keep it somewhere safe. The backup itself is not password protected.") }
+    var status by remember { mutableStateOf("Export a complete local backup file and keep it somewhere safe. The backup itself is not password protected.") }
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var confirmRestore by remember { mutableStateOf(false) }
     var pendingCsv by remember { mutableStateOf("") }
