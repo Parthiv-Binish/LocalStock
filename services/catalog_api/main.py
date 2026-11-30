@@ -89,7 +89,7 @@ def facts_product(data: dict[str, Any], source: str) -> dict[str, Any] | None:
     if image and not image.startswith("https://"):
         image = None
     return {
-        "name": name, "brand": clean(p.get("brands"), 100),
+        "name": name, "brand": clean(str(p.get("brands") or "").split(",")[0], 100),
         "category": clean(p.get("categories"), 160),
         "quantity": clean(p.get("quantity"), 80),
         "image_url": image, "source": source, "confidence": "catalogue-match"
