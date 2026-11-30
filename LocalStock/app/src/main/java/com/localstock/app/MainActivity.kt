@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { INVENTORY, BILLING, SCANNER, ADD, PRODUCT, BACKUP, HISTORY, SETTINGS }
+private enum class Screen { INVENTORY, BILLING, SCANNER, ADD, PRODUCT, BACKUP, HISTORY, SETTINGS, REPORTS }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -144,7 +144,8 @@ private fun LocalStockApp(db: LocalStockDatabase) {
                     onManual = { screen = Screen.ADD }
                 )
                 Screen.BILLING -> BillingScreen(db, products, onMessage = { message = it })
-                Screen.HISTORY -> InvoiceHistoryScreen(db)
+                Screen.HISTORY -> InvoiceHistoryScreen(db, onReports = { screen = Screen.REPORTS })
+                Screen.REPORTS -> SalesReportsScreen(db, onBack = { screen = Screen.HISTORY })
                 Screen.BACKUP -> BackupScreen(db)
                 Screen.SETTINGS -> SettingsScreen(db)
             }
@@ -539,7 +540,70 @@ private fun SettingsScreen(db: LocalStockDatabase) {
 }
 
 @Composable
-private fun InvoiceHistoryScreen(db: LocalStockDatabase) {
+private fun SalesReportsScreen(db: LocalStockDatabase, onBack: () -> Unit) {
+    var period by remember { mutableStateOf("7 days") }
+    var total by remember { mutableLongStateOf(0L) }
+    var count by remember { mutableIntStateOf(0) }
+    var payments by remember { mutableStateOf<List<PaymentSummary>>(emptyList()) }
+    var products by remember { mutableStateOf<List<ProductSalesSummary>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    LaunchedEffect(period) {
+        loading = true
+        val day = java.util.Calendar.getInstance()
+        day.set(java.util.Calendar.HOUR_OF_DAY, 0); day.set(java.util.Calendar.MINUTE, 0)
+        day.set(java.util.Calendar.SECOND, 0); day.set(java.util.Calendar.MILLISECOND, 0)
+        val days = when (period) { "Today" -> 1; "30 days" -> 30; else -> 7 }
+        day.add(java.util.Calendar.DAY_OF_YEAR, -(days - 1))
+        val from = day.timeInMillis
+        val until = System.currentTimeMillis() + 1
+        total = db.commerceDao().salesTotalBetween(from, until)
+        count = db.commerceDao().salesCountBetween(from, until)
+        payments = db.commerceDao().paymentSummary(from, until)
+        products = db.commerceDao().topProducts(from, until)
+        loading = false
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null); Text("Back") }
+            Text("Sales reports", style = MaterialTheme.typography.headlineSmall)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Today", "7 days", "30 days").forEach { value ->
+                FilterChip(selected = period == value, onClick = { period = value }, label = { Text(value) })
+            }
+        }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text("Sales total", style = MaterialTheme.typography.titleSmall)
+        Text("₹${"%.2f".format(total / 100.0)}", style = MaterialTheme.typography.headlineMedium)
+        Text("$count completed bills")
+        Divider()
+        Text("Payment methods", style = MaterialTheme.typography.titleMedium)
+        if (payments.isEmpty()) Text("No sales in this period.")
+        payments.forEach { item ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${item.paymentMethod} • ${item.billCount} bills")
+                Text("₹${"%.2f".format(item.totalPaise / 100.0)}")
+            }
+        }
+        Divider()
+        Text("Top-selling products", style = MaterialTheme.typography.titleMedium)
+        if (products.isEmpty()) Text("No product sales in this period.")
+        products.forEach { item ->
+            Column {
+                Text(item.productName, style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${item.quantitySold} sold")
+                    Text("₹${"%.2f".format(item.revenuePaise / 100.0)}")
+                }
+                Text("Estimated gross margin: ₹${"%.2f".format((item.revenuePaise - item.costPaise) / 100.0)}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Text("Profit is an estimate based on saved purchase cost; it excludes overheads and other expenses.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun InvoiceHistoryScreen(db: LocalStockDatabase, onReports: () -> Unit) {
     val context = LocalContext.current
     val invoices by db.commerceDao().observeInvoices().collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
@@ -577,7 +641,10 @@ private fun InvoiceHistoryScreen(db: LocalStockDatabase) {
             } catch (e: Exception) { status = e.message ?: "Could not create invoice PDF." }
         }
     }
-    Text("Sales history", style = MaterialTheme.typography.headlineSmall)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+        Text("Sales history", style = MaterialTheme.typography.headlineSmall)
+        TextButton(onClick = onReports) { Text("Reports") }
+    }
     Text("Today: ₹${"%.2f".format(todaySales / 100.0)} • $todayBills bills", style = MaterialTheme.typography.titleMedium)
     Text("${invoices.size} invoices total", style = MaterialTheme.typography.bodySmall)
     status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
