@@ -19,6 +19,10 @@ object DatabaseBackup {
     fun export(context: Context, destination: Uri) {
         val database = context.getDatabasePath(DATABASE_NAME)
         require(database.isFile && database.length() > 0) { "There is no database to back up yet." }
+        val checkpointDb = SQLiteDatabase.openDatabase(database.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+        try {
+            checkpointDb.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { }
+        } finally { checkpointDb.close() }
         val digest = sha256(database)
         context.contentResolver.openOutputStream(destination)?.use { raw ->
             ZipOutputStream(raw).use { zip ->
@@ -80,7 +84,9 @@ object DatabaseBackup {
 
             db.close()
             val live = context.getDatabasePath(DATABASE_NAME)
-            val previous = File(staging, "previous.db")
+            val backupFolder = File(context.filesDir, "backups")
+            check(backupFolder.exists() || backupFolder.mkdirs()) { "Could not create restore safety folder." }
+            val previous = File(backupFolder, "pre-restore-${System.currentTimeMillis()}.db")
             if (live.exists()) live.copyTo(previous, overwrite = true)
             try {
                 incoming.copyTo(live, overwrite = true)
