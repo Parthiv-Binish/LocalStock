@@ -13,7 +13,7 @@ import java.util.Locale
 
 object InvoicePdf {
     /** Writes a self-contained A4 or 80 mm receipt PDF to a SAF-provided URI. */
-    fun write(context: Context, uri: Uri, invoice: Invoice, lines: List<InvoiceLine>, shopName: String, receipt: Boolean = false) {
+    fun write(context: Context, uri: Uri, invoice: Invoice, lines: List<InvoiceLine>, shopName: String, shopPhone: String? = null, shopAddress: String? = null, receipt: Boolean = false) {
         require(lines.isNotEmpty()) { "An invoice must contain at least one line." }
         val width = if (receipt) 226 else 595
         val height = if (receipt) maxOf(520, 260 + lines.size * 48) else 842
@@ -42,6 +42,8 @@ object InvoicePdf {
                 y += 14f
             }
             line(shopName.ifBlank { "LocalStock Store" }, bold)
+            shopAddress?.takeIf { it.isNotBlank() }?.let { line(it) }
+            shopPhone?.takeIf { it.isNotBlank() }?.let { line("Phone: $it") }
             line("TAX INVOICE", smallBold)
             line("Invoice: ${invoice.invoiceNumber}")
             line("Date: ${SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(invoice.createdAt))}")
