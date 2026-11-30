@@ -15,6 +15,7 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,13 +66,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { INVENTORY, BILLING, SCANNER, ADD, BACKUP, HISTORY, SETTINGS }
+private enum class Screen { INVENTORY, BILLING, SCANNER, ADD, PRODUCT, BACKUP, HISTORY, SETTINGS }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LocalStockApp(db: LocalStockDatabase) {
     var screen by remember { mutableStateOf(Screen.INVENTORY) }
     var scannedBarcode by remember { mutableStateOf("") }
+    var selectedProductId by remember { mutableStateOf<Long?>(null) }
     var search by remember { mutableStateOf("") }
     val products by (if (search.isBlank()) db.productDao().observeAll() else db.productDao().search(search))
         .collectAsStateWithLifecycle(initialValue = emptyList())
@@ -110,7 +112,7 @@ private fun LocalStockApp(db: LocalStockDatabase) {
                     Text("${products.size} products", style = MaterialTheme.typography.titleSmall)
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(products, key = { it.id }) { p ->
-                            Card(Modifier.fillMaxWidth()) {
+                            Card(Modifier.fillMaxWidth().clickable { selectedProductId = p.id; screen = Screen.PRODUCT }) {
                                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(p.name, style = MaterialTheme.typography.titleMedium)
@@ -124,6 +126,7 @@ private fun LocalStockApp(db: LocalStockDatabase) {
                     }
                 }
                 Screen.ADD -> AddProductScreen(db, scannedBarcode, onSaved = { message = "Product saved"; screen = Screen.INVENTORY }, onCancel = { screen = Screen.INVENTORY })
+                Screen.PRODUCT -> products.firstOrNull { it.id == selectedProductId }?.let { product -> ProductDetailScreen(db, product, onBack = { screen = Screen.INVENTORY }, onSaved = { message = it; screen = Screen.INVENTORY }) } ?: Text("Product not found.")
                 Screen.SCANNER -> ScannerScreen(
                     onBarcode = { code ->
                         scope.launch {
@@ -151,6 +154,98 @@ private fun LocalStockApp(db: LocalStockDatabase) {
         SnackbarHost(hostState = remember { SnackbarHostState() })
         Text(msg, modifier = Modifier.padding(8.dp), color = MaterialTheme.colorScheme.primary)
     }
+}
+
+@Composable
+private fun ProductDetailScreen(db: LocalStockDatabase, product: Product, onBack: () -> Unit, onSaved: (String) -> Unit) {
+    var name by remember(product.id) { mutableStateOf(product.name) }
+    var sku by remember(product.id) { mutableStateOf(product.sku) }
+    var barcode by remember(product.id) { mutableStateOf(product.barcode ?: "") }
+    var brand by remember(product.id) { mutableStateOf(product.brand) }
+    var category by remember(product.id) { mutableStateOf(product.category) }
+    var unit by remember(product.id) { mutableStateOf(product.unit) }
+    var cost by remember(product.id) { mutableStateOf(product.purchasePrice.toString()) }
+    var selling by remember(product.id) { mutableStateOf(product.sellingPrice.toString()) }
+    var mrp by remember(product.id) { mutableStateOf(product.mrpPrice.toString()) }
+    var low by remember(product.id) { mutableStateOf(product.lowStockAt.toString()) }
+    var gst by remember(product.id) { mutableStateOf((product.gstRateBasisPoints / 100.0).toString()) }
+    var description by remember(product.id) { mutableStateOf(product.description) }
+    var adjustment by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("CORRECTION") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var confirmArchive by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null); Text("Back") }
+            Text("Product details", style = MaterialTheme.typography.headlineSmall)
+        }
+        Text("Current stock: ${product.stockQty} ${product.unit}", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Product name") }, singleLine = true)
+        OutlinedTextField(sku, { sku = it }, Modifier.fillMaxWidth(), label = { Text("SKU") }, singleLine = true)
+        OutlinedTextField(barcode, { barcode = it }, Modifier.fillMaxWidth(), label = { Text("Barcode") }, singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(brand, { brand = it }, Modifier.weight(1f), label = { Text("Brand") }, singleLine = true)
+            OutlinedTextField(category, { category = it }, Modifier.weight(1f), label = { Text("Category") }, singleLine = true)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(unit, { unit = it }, Modifier.weight(1f), label = { Text("Unit") }, singleLine = true)
+            OutlinedTextField(low, { low = it }, Modifier.weight(1f), label = { Text("Low stock at") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(cost, { cost = it }, Modifier.weight(1f), label = { Text("Purchase ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            OutlinedTextField(selling, { selling = it }, Modifier.weight(1f), label = { Text("Selling ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(mrp, { mrp = it }, Modifier.weight(1f), label = { Text("MRP ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            OutlinedTextField(gst, { gst = it }, Modifier.weight(1f), label = { Text("GST %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+        }
+        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2)
+        Button(onClick = {
+            val c = cost.toDoubleOrNull(); val s = selling.toDoubleOrNull(); val m = mrp.toDoubleOrNull() ?: 0.0
+            val l = low.toIntOrNull(); val g = gst.toDoubleOrNull()
+            if (name.isBlank() || sku.isBlank() || c == null || s == null || c < 0 || s < 0 || m < 0 || l == null || l < 0 || g == null || g !in 0.0..100.0) {
+                error = "Check product name, SKU, prices, stock threshold and GST."
+            } else scope.launch {
+                try {
+                    db.productDao().updateProduct(product.id, name.trim(), category.trim(), brand.trim(), unit.trim().ifBlank { "pcs" },
+                        barcode.trim().ifBlank { null }, c, s, m, description.trim(), MoneyMath.percentToBasisPoints(g), l)
+                    onSaved("Product updated.")
+                } catch (e: Exception) { error = e.message ?: "Could not update product. SKU or barcode may already exist." }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Save product changes") }
+
+        Divider()
+        Text("Adjust stock", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(adjustment, { adjustment = it }, Modifier.fillMaxWidth(), label = { Text("Quantity change (+5 or -2)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+        OutlinedTextField(reason, { reason = it.uppercase(Locale.ROOT) }, Modifier.fillMaxWidth(), label = { Text("Reason: PURCHASE / DAMAGE / CORRECTION / RETURN / OTHER") }, singleLine = true)
+        OutlinedButton(onClick = {
+            val delta = adjustment.toIntOrNull()
+            if (delta == null || delta == 0) error = "Enter a non-zero whole-number stock adjustment."
+            else scope.launch {
+                try {
+                    InventoryRepository(db).adjustStock(product.id, delta, reason)
+                    onSaved("Stock adjusted and recorded.")
+                } catch (e: Exception) { error = e.message ?: "Stock adjustment failed." }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Save stock adjustment") }
+        OutlinedButton(onClick = { confirmArchive = true }, modifier = Modifier.fillMaxWidth()) { Text("Archive product") }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+    if (confirmArchive) AlertDialog(
+        onDismissRequest = { confirmArchive = false },
+        title = { Text("Archive product?") },
+        text = { Text("The product will disappear from active inventory but its past invoices will remain.") },
+        confirmButton = { TextButton(onClick = {
+            confirmArchive = false
+            scope.launch {
+                try { InventoryRepository(db).archiveProduct(product.id); onSaved("Product archived.") }
+                catch (e: Exception) { error = e.message ?: "Could not archive product." }
+            }
+        }) { Text("Archive") } },
+        dismissButton = { TextButton(onClick = { confirmArchive = false }) { Text("Cancel") } }
+    )
 }
 
 @Composable
