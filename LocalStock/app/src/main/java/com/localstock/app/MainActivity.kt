@@ -413,6 +413,7 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
     }
     var discount by remember { mutableStateOf("0") }
     val cart = remember { mutableStateMapOf<Long, Int>() }
+    val checkoutGate = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -463,10 +464,11 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
     Button(
         enabled = valid,
         onClick = {
-            busy = true
-            error = null
-            scope.launch {
-                try {
+            if (checkoutGate.compareAndSet(false, true)) {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
                     val result = CheckoutRepository(db).checkout(
                         CheckoutInput(
                             lines = cart.map { CheckoutLineInput(it.key, it.value) },
@@ -485,7 +487,11 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
                     onMessage("Sale ${result.invoiceNumber} saved • ₹${"%.2f".format(result.totalPaise / 100.0)}")
                 } catch (e: Exception) {
                     error = e.message ?: "Checkout failed. No sale was saved."
-                } finally { busy = false }
+                    } finally {
+                        busy = false
+                        checkoutGate.set(false)
+                    }
+                }
             }
         },
         modifier = Modifier.fillMaxWidth()
