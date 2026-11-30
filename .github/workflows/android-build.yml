@@ -17,18 +17,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Restore starter source files
+      - name: Verify Android source
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f starter/LocalStock-Android-Starter.zip.b64 ]; then
-            mkdir -p /tmp/localstock-starter
-            base64 --decode starter/LocalStock-Android-Starter.zip.b64 > /tmp/localstock-starter/source.zip
-            unzip -q /tmp/localstock-starter/source.zip -d .
-            rm -rf starter
-          else
-            echo "Starter archive already extracted; continuing with committed Android source."
-          fi
+          test -f LocalStock/settings.gradle.kts
+          test -f LocalStock/app/build.gradle.kts
+          echo "Android project source is present."
 
       - name: Commit extracted Android project
         shell: bash
