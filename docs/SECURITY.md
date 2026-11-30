@@ -2,6 +2,7 @@
 
 ## Android application
 - Keep business data in Room/app-private storage; do not log customer data, invoices, tokens or prices.
+- **Known gap:** current Room database and ZIP backup are not encrypted at rest. Android app sandboxing is not a substitute for database encryption on rooted/compromised devices. Add SQLCipher with Android Keystore-managed keys and authenticated encrypted backups before production deployment.
 - Disable Android cloud backup for the database unless an explicit encrypted backup design is implemented.
 - Use Android Keystore for any future encryption key; never hardcode secrets in APK or repository.
 - Validate barcode input and all monetary/quantity values at both UI and persistence boundaries.
