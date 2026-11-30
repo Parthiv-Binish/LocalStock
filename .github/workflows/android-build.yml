@@ -66,6 +66,15 @@ jobs:
         working-directory: LocalStock
         run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 
+      - name: Run Room and checkout instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: gradle --no-daemon :app:connectedDebugAndroidTest
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
