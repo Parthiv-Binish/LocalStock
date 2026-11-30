@@ -1,0 +1,16 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# Signing material — never commit release keys or credentials
+*.jks
+*.keystore
+keystore.properties
+
+# Local IDE state
+.externalNativeBuild/
+.cxx/
