@@ -51,7 +51,7 @@ class ProductLookupRepository {
                 if (name.isBlank()) continue
                 val brand = product.optString("brands").substringBefore(',').trim()
                 val category = product.optString("categories").split(',').firstOrNull()?.trim().orEmpty()
-                val unit = product.optString("quantity").trim().ifBlank { "pcs" }
+                val unit = "pcs"
                 val image = product.optString("image_front_url").takeIf { it.startsWith("https://") || it.startsWith("http://") }
                 return@withContext ProductLookupResult(barcode, name, brand, category, unit, image, source)
             } catch (_: Exception) {
