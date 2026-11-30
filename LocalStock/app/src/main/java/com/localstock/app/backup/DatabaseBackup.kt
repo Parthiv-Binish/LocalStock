@@ -20,10 +20,11 @@ object DatabaseBackup {
         val database = context.getDatabasePath(DATABASE_NAME)
         require(database.isFile && database.length() > 0) { "There is no database to back up yet." }
         val checkpointDb = SQLiteDatabase.openDatabase(database.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
-        try {
+        val databaseVersion = try {
             checkpointDb.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use {
                 require(it.moveToFirst() && it.getInt(0) == 0) { "Database is busy. Try the backup again." }
             }
+            checkpointDb.version
         } finally { checkpointDb.close() }
         val digest = sha256(database)
         context.contentResolver.openOutputStream(destination)?.use { raw ->
@@ -32,7 +33,7 @@ object DatabaseBackup {
                 FileInputStream(database).use { it.copyTo(zip) }
                 zip.closeEntry()
                 zip.putNextEntry(ZipEntry("manifest.txt"))
-                zip.write(("format=LocalStockBackup\nversion=1\nsha256=$digest\n").toByteArray(Charsets.UTF_8))
+                zip.write(("format=LocalStockBackup\nversion=1\ndatabaseVersion=$databaseVersion\nsha256=$digest\n").toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
         } ?: error("Could not open the backup destination.")
@@ -73,6 +74,9 @@ object DatabaseBackup {
             require(databaseSeen && incoming.isFile) { "This is not a LocalStock backup." }
             manifest = File(staging, "manifest.txt").takeIf { it.exists() }?.readText() ?: ""
             require("format=LocalStockBackup" in manifest && "version=1" in manifest) { "Unsupported backup format." }
+            val databaseVersion = manifest.lineSequence().firstOrNull { it.startsWith("databaseVersion=") }?.substringAfter("=")?.toIntOrNull()
+                ?: error("Database version is missing from this backup.")
+            require(databaseVersion in 1..3) { "This backup was created by an unsupported database version." }
             val expected = manifest.lineSequence().firstOrNull { it.startsWith("sha256=") }?.substringAfter("=")
                 ?: error("Backup checksum is missing.")
             require(expected.equals(sha256(incoming), ignoreCase = true)) { "Backup checksum does not match." }
