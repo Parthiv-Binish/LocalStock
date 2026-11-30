@@ -40,7 +40,7 @@ class CheckoutRepositoryTest {
         assertEquals(2, db.productDao().byId(productId)?.stockQty)
         assertEquals(1, db.commerceDao().linesForInvoice(result.invoiceId).size)
         assertEquals(1, db.commerceDao().paymentsForInvoice(result.invoiceId).size)
-        assertEquals(-2, db.commerceDao().movementsForProduct(productId).first().quantityDelta)
+        assertEquals(-2, db.commerceDao().movementsForProduct(productId).first().first().quantityDelta)
     }
 
     @Test fun insufficientStockDoesNotCreateInvoiceOrChangeStock() = runBlocking {
