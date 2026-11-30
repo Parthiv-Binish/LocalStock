@@ -1,0 +1,28 @@
+package com.localstock.app.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class MoneyMathTest {
+    @Test fun convertsRupeesToPaiseWithoutFloatingPointDrift() {
+        assertEquals(10005L, MoneyMath.rupeesToPaise(100.05))
+        assertEquals(1L, MoneyMath.rupeesToPaise(0.01))
+    }
+
+    @Test fun roundsTaxToNearestPaise() {
+        assertEquals(1800L, MoneyMath.taxPaise(10000L, 1800))
+        assertEquals(1L, MoneyMath.taxPaise(1L, 5000))
+    }
+
+    @Test fun convertsPercentageToBasisPoints() {
+        assertEquals(1800, MoneyMath.percentToBasisPoints(18.0))
+        assertEquals(250, MoneyMath.percentToBasisPoints(2.5))
+    }
+
+    @Test fun rejectsNegativeCurrencyAndOutOfRangeTax() {
+        assertThrows(IllegalArgumentException::class.java) { MoneyMath.rupeesToPaise(-1.0) }
+        assertThrows(IllegalArgumentException::class.java) { MoneyMath.taxPaise(100L, 10001) }
+        assertThrows(IllegalArgumentException::class.java) { MoneyMath.percentToBasisPoints(Double.NaN) }
+    }
+}
