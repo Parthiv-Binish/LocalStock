@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,7 +63,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { INVENTORY, BILLING, SCANNER, ADD, BACKUP, HISTORY }
+private enum class Screen { INVENTORY, BILLING, SCANNER, ADD, BACKUP, HISTORY, SETTINGS }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,6 +82,7 @@ private fun LocalStockApp(db: LocalStockDatabase) {
             TopAppBar(
                 title = { Text("LocalStock") },
                 actions = {
+                    IconButton(onClick = { screen = Screen.SETTINGS }) { Icon(Icons.Default.Settings, "Settings") }
                     IconButton(onClick = { screen = Screen.BACKUP }) { Icon(Icons.Default.Backup, "Backup") }
                 }
             )
@@ -129,6 +131,7 @@ private fun LocalStockApp(db: LocalStockDatabase) {
                 Screen.BILLING -> BillingScreen(db, products, onMessage = { message = it })
                 Screen.HISTORY -> InvoiceHistoryScreen(db)
                 Screen.BACKUP -> BackupScreen(db)
+                Screen.SETTINGS -> SettingsScreen(db)
             }
         }
     }
@@ -283,6 +286,10 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
     var paymentMethod by remember { mutableStateOf("CASH") }
     var taxRate by remember { mutableStateOf("0") }
     var taxInclusive by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        db.commerceDao().setting("default_gst_percent")?.let { taxRate = it }
+        db.commerceDao().setting("default_tax_inclusive")?.let { taxInclusive = it.toBoolean() }
+    }
     var discount by remember { mutableStateOf("0") }
     val cart = remember { mutableStateMapOf<Long, Int>() }
     val scope = rememberCoroutineScope()
@@ -365,18 +372,76 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
 }
 
 @Composable
+private fun SettingsScreen(db: LocalStockDatabase) {
+    val scope = rememberCoroutineScope()
+    var shopName by remember { mutableStateOf("My Store") }
+    var phone by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var prefix by remember { mutableStateOf("LS") }
+    var defaultGst by remember { mutableStateOf("0") }
+    var lowStock by remember { mutableStateOf("5") }
+    var taxInclusive by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        shopName = db.commerceDao().setting("shop_name") ?: shopName
+        phone = db.commerceDao().setting("shop_phone") ?: ""
+        address = db.commerceDao().setting("shop_address") ?: ""
+        prefix = db.commerceDao().setting("invoice_prefix") ?: "LS"
+        defaultGst = db.commerceDao().setting("default_gst_percent") ?: "0"
+        lowStock = db.commerceDao().setting("default_low_stock") ?: "5"
+        taxInclusive = db.commerceDao().setting("default_tax_inclusive")?.toBoolean() ?: false
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Business settings", style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(shopName, { shopName = it }, Modifier.fillMaxWidth(), label = { Text("Shop name") }, singleLine = true)
+        OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("Shop phone") }, singleLine = true)
+        OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Shop address") }, minLines = 2)
+        OutlinedTextField(prefix, { prefix = it }, Modifier.fillMaxWidth(), label = { Text("Invoice prefix") }, singleLine = true)
+        OutlinedTextField(defaultGst, { defaultGst = it }, Modifier.fillMaxWidth(), label = { Text("Default GST % (0 if not applicable)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+        OutlinedTextField(lowStock, { lowStock = it }, Modifier.fillMaxWidth(), label = { Text("Default low-stock threshold") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = taxInclusive, onCheckedChange = { taxInclusive = it })
+            Text("Selling prices include tax by default")
+        }
+        Text("Tax settings are configurable. Confirm your GST registration and applicable tax rates with your accountant.")
+        status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        Button(onClick = {
+            val gst = defaultGst.toDoubleOrNull()
+            val threshold = lowStock.toIntOrNull()
+            if (shopName.isBlank() || prefix.isBlank() || prefix.length > 8 || !prefix.matches(Regex("[A-Za-z0-9-]+")) ||
+                gst == null || gst !in 0.0..100.0 || threshold == null || threshold < 0) {
+                status = "Check shop name, invoice prefix, GST and stock threshold."
+            } else scope.launch {
+                try {
+                    db.commerceDao().putSetting(AppSetting("shop_name", shopName.trim()))
+                    db.commerceDao().putSetting(AppSetting("shop_phone", phone.trim()))
+                    db.commerceDao().putSetting(AppSetting("shop_address", address.trim()))
+                    db.commerceDao().putSetting(AppSetting("invoice_prefix", prefix.trim()))
+                    db.commerceDao().putSetting(AppSetting("default_gst_percent", gst.toString()))
+                    db.commerceDao().putSetting(AppSetting("default_low_stock", threshold.toString()))
+                    db.commerceDao().putSetting(AppSetting("default_tax_inclusive", taxInclusive.toString()))
+                    status = "Settings saved on this device."
+                } catch (e: Exception) { status = e.message ?: "Could not save settings." }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Save settings") }
+    }
+}
+
+@Composable
 private fun InvoiceHistoryScreen(db: LocalStockDatabase) {
     val context = LocalContext.current
     val invoices by db.commerceDao().observeInvoices().collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
     var selectedInvoice by remember { mutableStateOf<Invoice?>(null) }
+    var shopName by remember { mutableStateOf("My Store") }
+    LaunchedEffect(Unit) { shopName = db.commerceDao().setting("shop_name")?.ifBlank { "My Store" } ?: "My Store" }
     var status by remember { mutableStateOf<String?>(null) }
     val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         val invoice = selectedInvoice
         if (uri != null && invoice != null) scope.launch {
             try {
                 val lines = withContext(Dispatchers.IO) { db.commerceDao().linesForInvoice(invoice.id) }
-                withContext(Dispatchers.IO) { InvoicePdf.write(context, uri, invoice, lines, "My Store") }
+                withContext(Dispatchers.IO) { InvoicePdf.write(context, uri, invoice, lines, shopName) }
                 status = "Invoice PDF saved."
             } catch (e: Exception) { status = e.message ?: "Could not create invoice PDF." }
         }
