@@ -51,6 +51,11 @@ import com.localstock.app.documents.InvoicePdf
 import android.app.Activity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import com.localstock.app.backup.AutoBackupWorker
+import java.util.concurrent.TimeUnit
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -59,6 +64,10 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val backupRequest = PeriodicWorkRequestBuilder<AutoBackupWorker>(24, TimeUnit.HOURS).build()
+        WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
+            "localstock-auto-backup", ExistingPeriodicWorkPolicy.KEEP, backupRequest
+        )
         val db = Room.databaseBuilder(applicationContext, LocalStockDatabase::class.java, "localstock.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
         setContent { LocalStockApp(db) }
     }
