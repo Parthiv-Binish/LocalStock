@@ -12,7 +12,7 @@ from collections import defaultdict, deque
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 
@@ -127,7 +127,7 @@ async def health():
     return {"status": "ok", "service": "localstock-catalogue", "version": APP_VERSION}
 
 @app.get("/v1/lookup", response_model=LookupResponse)
-async def lookup(barcode: str = Field(min_length=8, max_length=14), request: Request = None):
+async def lookup(barcode: str = Query(..., min_length=8, max_length=14)):
     code = barcode.strip()
     if not BARCODE_RE.fullmatch(code):
         raise HTTPException(status_code=422, detail="Barcode must contain 8–14 digits.")
