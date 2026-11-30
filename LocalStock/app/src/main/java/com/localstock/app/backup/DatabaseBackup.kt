@@ -21,7 +21,9 @@ object DatabaseBackup {
         require(database.isFile && database.length() > 0) { "There is no database to back up yet." }
         val checkpointDb = SQLiteDatabase.openDatabase(database.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
         try {
-            checkpointDb.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { }
+            checkpointDb.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use {
+                require(it.moveToFirst() && it.getInt(0) == 0) { "Database is busy. Try the backup again." }
+            }
         } finally { checkpointDb.close() }
         val digest = sha256(database)
         context.contentResolver.openOutputStream(destination)?.use { raw ->
