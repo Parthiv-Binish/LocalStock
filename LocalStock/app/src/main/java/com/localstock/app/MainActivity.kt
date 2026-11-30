@@ -282,6 +282,7 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
     var customerPhone by remember { mutableStateOf("") }
     var paymentMethod by remember { mutableStateOf("CASH") }
     var taxRate by remember { mutableStateOf("0") }
+    var taxInclusive by remember { mutableStateOf(false) }
     var discount by remember { mutableStateOf("0") }
     val cart = remember { mutableStateMapOf<Long, Int>() }
     val scope = rememberCoroutineScope()
@@ -315,6 +316,10 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
             OutlinedTextField(discount, { discount = it }, Modifier.weight(1f), label = { Text("Discount ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
             OutlinedTextField(taxRate, { taxRate = it }, Modifier.weight(1f), label = { Text("Tax %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = taxInclusive, onCheckedChange = { taxInclusive = it })
+            Text("Prices include tax")
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("CASH", "UPI", "CARD", "OTHER").forEach { method ->
                 FilterChip(selected = paymentMethod == method, onClick = { paymentMethod = method }, label = { Text(method) })
@@ -341,7 +346,8 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
                             customerName = customerName,
                             customerPhone = customerPhone,
                             discountPaise = java.math.BigDecimal.valueOf(discountValue).movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).longValueExact(),
-                            taxRateBasisPoints = java.math.BigDecimal.valueOf(taxValue).movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).intValueExact()
+                            taxRateBasisPoints = MoneyMath.percentToBasisPoints(taxValue),
+                            taxInclusive = taxInclusive
                         )
                     )
                     cart.clear()
