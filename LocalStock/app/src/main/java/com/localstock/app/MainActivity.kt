@@ -43,6 +43,10 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.localstock.app.data.*
+import com.localstock.app.backup.DatabaseBackup
+import android.app.Activity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -326,33 +330,80 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
 private fun BackupScreen(db: LocalStockDatabase) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf("Back up your inventory to a file you control.") }
+    var status by remember { mutableStateOf("Export a complete encrypted-by-transport backup file and keep it somewhere safe. The backup itself is not password protected.") }
+    var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var confirmRestore by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) scope.launch {
+            status = "Creating full backup…"
+            try {
+                withContext(Dispatchers.IO) { DatabaseBackup.export(context, uri) }
+                status = "Full database backup exported successfully."
+            } catch (e: Exception) { status = e.message ?: "Backup export failed." }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { restoreUri = uri; confirmRestore = true }
+    }
+
     Text("Backup & restore", style = MaterialTheme.typography.headlineSmall)
-    Text("Local automatic database storage is always active. Export a copy regularly and keep it somewhere safe.", style = MaterialTheme.typography.bodyMedium)
+    Text("A full backup includes products, invoices, invoice lines, payments, customers, settings and stock movement history.", style = MaterialTheme.typography.bodyMedium)
     Spacer(Modifier.height(12.dp))
-    Button(onClick = {
+    Button(onClick = { exportLauncher.launch("LocalStock-backup-${System.currentTimeMillis()}.zip") }, modifier = Modifier.fillMaxWidth()) {
+        Text("Export full backup")
+    }
+    OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) {
+        Text("Restore from backup")
+    }
+    Spacer(Modifier.height(12.dp))
+    Text("You can also export a spreadsheet of product records.")
+    OutlinedButton(onClick = {
         scope.launch {
-            val rows = db.productDao().allForExport()
-            val csv = buildString {
-                appendLine("id,barcode,sku,name,category,purchasePrice,sellingPrice,stockQty,lowStockAt")
-                rows.forEach { p ->
-                    fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
-                    appendLine("${p.id},${q(p.barcode ?: "")},${q(p.sku)},${q(p.name)},${q(p.category)},${p.purchasePrice},${p.sellingPrice},${p.stockQty},${p.lowStockAt}")
+            try {
+                val rows = withContext(Dispatchers.IO) { db.productDao().allForExport() }
+                val csv = buildString {
+                    appendLine("id,barcode,sku,name,brand,category,unit,purchasePrice,sellingPrice,mrpPrice,stockQty,lowStockAt,gstRateBasisPoints,archived")
+                    rows.forEach { p ->
+                        fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
+                        appendLine("${p.id},${q(p.barcode ?: "")},${q(p.sku)},${q(p.name)},${q(p.brand)},${q(p.category)},${q(p.unit)},${p.purchasePrice},${p.sellingPrice},${p.mrpPrice},${p.stockQty},${p.lowStockAt},${p.gstRateBasisPoints},${p.isArchived}")
+                    }
                 }
-            }
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, "localstock-products-${System.currentTimeMillis()}.csv")
-                put(MediaStore.Downloads.MIME_TYPE, "text/csv")
-            }
-            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            if (uri != null) {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray()) }
-                status = "Product CSV exported to Downloads."
-            } else status = "Export failed. Try again."
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, "localstock-products-${System.currentTimeMillis()}.csv")
+                    put(MediaStore.Downloads.MIME_TYPE, "text/csv")
+                }
+                val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+                    status = "Product CSV exported to Downloads."
+                } else status = "CSV export failed."
+            } catch (e: Exception) { status = e.message ?: "CSV export failed." }
         }
     }, modifier = Modifier.fillMaxWidth()) { Text("Export products CSV") }
-    Spacer(Modifier.height(8.dp))
-    Text(status)
-    Spacer(Modifier.height(16.dp))
-    Text("Important: CSV export currently covers product records. Full database backup/restore including sales history is the next implementation milestone.", style = MaterialTheme.typography.bodySmall)
+    Text(status, style = MaterialTheme.typography.bodySmall)
+    Text("Important: Android app uninstall or device loss can remove local data. Export a full backup regularly and store a copy outside this phone.", style = MaterialTheme.typography.bodySmall)
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false; restoreUri = null },
+            title = { Text("Replace local data?") },
+            text = { Text("Restoring replaces the current LocalStock database with the selected backup. A temporary copy of the current database is made first. Continue only if you trust this backup.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val uri = restoreUri
+                    confirmRestore = false
+                    if (uri != null) scope.launch {
+                        status = "Validating and restoring backup…"
+                        try {
+                            withContext(Dispatchers.IO) { DatabaseBackup.restore(context, uri, db) }
+                            status = "Restore completed. Restarting LocalStock…"
+                            (context as? Activity)?.recreate()
+                        } catch (e: Exception) { status = e.message ?: "Restore failed. Reopen the app and verify your data." }
+                    }
+                    restoreUri = null
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRestore = false; restoreUri = null }) { Text("Cancel") } }
+        )
+    }
 }
