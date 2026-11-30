@@ -51,7 +51,7 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val db = Room.databaseBuilder(applicationContext, LocalStockDatabase::class.java, "localstock.db").build()
+        val db = Room.databaseBuilder(applicationContext, LocalStockDatabase::class.java, "localstock.db").addMigrations(MIGRATION_1_2).build()
         setContent { LocalStockApp(db) }
     }
 }
@@ -242,14 +242,26 @@ private fun ScannerScreen(onBarcode: (String) -> Unit, onManual: () -> Unit) {
 @Composable
 private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMessage: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
+    var customerName by remember { mutableStateOf("") }
+    var customerPhone by remember { mutableStateOf("") }
+    var paymentMethod by remember { mutableStateOf("CASH") }
+    var taxRate by remember { mutableStateOf("0") }
+    var discount by remember { mutableStateOf("0") }
     val cart = remember { mutableStateMapOf<Long, Int>() }
     val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     val shown = products.filter { it.name.contains(query, true) || it.barcode?.contains(query) == true || it.sku.contains(query, true) }
-    val total = cart.entries.sumOf { (id, qty) -> (products.firstOrNull { it.id == id }?.sellingPrice ?: 0.0) * qty }
+    val subtotal = cart.entries.sumOf { (id, qty) ->
+        val p = products.firstOrNull { it.id == id }
+        (p?.sellingPrice ?: 0.0) * qty
+    }
+    val discountValue = discount.toDoubleOrNull() ?: 0.0
+    val taxValue = taxRate.toDoubleOrNull() ?: 0.0
 
     Text("New bill", style = MaterialTheme.typography.headlineSmall)
-    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Find product by name / barcode") }, singleLine = true)
-    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Find product by name / barcode / SKU") }, singleLine = true)
+    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items(shown, key = { it.id }) { p ->
             ListItem(
                 headlineContent = { Text(p.name) },
@@ -260,25 +272,54 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
             )
         }
     }
-    Divider()
-    Text("Items: ${cart.values.sum()}    Total: ₹${"%.2f".format(total)}", style = MaterialTheme.typography.titleLarge)
+    if (cart.isNotEmpty()) {
+        OutlinedTextField(customerName, { customerName = it }, Modifier.fillMaxWidth(), label = { Text("Customer name (optional)") }, singleLine = true)
+        OutlinedTextField(customerPhone, { customerPhone = it }, Modifier.fillMaxWidth(), label = { Text("Customer phone (optional)") }, singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(discount, { discount = it }, Modifier.weight(1f), label = { Text("Discount ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            OutlinedTextField(taxRate, { taxRate = it }, Modifier.weight(1f), label = { Text("Tax %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("CASH", "UPI", "CARD", "OTHER").forEach { method ->
+                FilterChip(selected = paymentMethod == method, onClick = { paymentMethod = method }, label = { Text(method) })
+            }
+        }
+        Text("Cart: ${cart.values.sum()} items • Subtotal ₹${"%.2f".format(subtotal)}")
+        Text("Discount ₹${"%.2f".format(discountValue)} • Tax ${taxValue}%")
+    }
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    val valid = cart.isNotEmpty() && !busy && discountValue >= 0 && taxValue in 0.0..100.0 &&
+        discountValue <= subtotal && (discount.isBlank() || discount.toDoubleOrNull() != null) &&
+        (taxRate.isBlank() || taxRate.toDoubleOrNull() != null)
     Button(
-        enabled = cart.isNotEmpty(),
+        enabled = valid,
         onClick = {
+            busy = true
+            error = null
             scope.launch {
-                var success = true
-                db.withTransaction {
-                    cart.forEach { (id, qty) ->
-                        if (db.productDao().deductStock(id, qty) == 0) success = false
-                    }
-                    if (success) db.saleDao().insert(Sale(total = total, itemCount = cart.values.sum()))
-                }
-                if (success) { cart.clear(); onMessage("Sale completed and stock updated") }
-                else onMessage("Not enough stock. Bill was not completed.")
+                try {
+                    val result = CheckoutRepository(db).checkout(
+                        CheckoutInput(
+                            lines = cart.map { CheckoutLineInput(it.key, it.value) },
+                            paymentMethod = paymentMethod,
+                            customerName = customerName,
+                            customerPhone = customerPhone,
+                            discountPaise = java.math.BigDecimal.valueOf(discountValue).movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).longValueExact(),
+                            taxRateBasisPoints = java.math.BigDecimal.valueOf(taxValue).movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).intValueExact()
+                        )
+                    )
+                    cart.clear()
+                    customerName = ""
+                    customerPhone = ""
+                    discount = "0"
+                    onMessage("Sale ${result.invoiceNumber} saved • ₹${"%.2f".format(result.totalPaise / 100.0)}")
+                } catch (e: Exception) {
+                    error = e.message ?: "Checkout failed. No sale was saved."
+                } finally { busy = false }
             }
         },
         modifier = Modifier.fillMaxWidth()
-    ) { Text("Complete sale") }
+    ) { Text(if (busy) "Saving bill…" else "Complete sale") }
 }
 
 @Composable
