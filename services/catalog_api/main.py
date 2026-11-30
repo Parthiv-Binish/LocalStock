@@ -15,6 +15,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.responses import JSONResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 APP_VERSION = "1.0.0"
@@ -22,12 +23,20 @@ BARCODE_RE = re.compile(r"^[0-9]{8,14}$")
 CACHE_TTL = int(os.getenv("CACHE_TTL_SECONDS", "21600"))
 RATE_LIMIT = int(os.getenv("RATE_LIMIT_PER_MINUTE", "15"))
 MAX_CACHE = 1000
-USER_AGENT = "LocalStock/1.0 (barcode metadata lookup; contact: support@localstock.app)"
+USER_AGENT = "LocalStock/1.0 (barcode metadata lookup)"
 cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
 requests_by_ip: dict[str, deque[float]] = defaultdict(deque)
 semaphore = asyncio.Semaphore(8)
 
 app = FastAPI(title="LocalStock Catalogue API", version=APP_VERSION, docs_url=None, redoc_url=None)
+# Restrict browser access to Vercel deployments and local Vite development.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origin_regex=r"https://[a-zA-Z0-9-]+(?:-[a-zA-Z0-9-]+)*\\.vercel\\.app",
+    allow_methods=["GET"],
+    allow_headers=["Accept", "Content-Type"],
+)
 allowed_hosts = os.getenv("ALLOWED_HOSTS", "").strip()
 if allowed_hosts:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.strip() for h in allowed_hosts.split(",") if h.strip()])
@@ -157,6 +166,7 @@ async def lookup(barcode: str = Query(..., min_length=8, max_length=14)):
                 return_exceptions=True
             )
             result = next((candidate for candidate in candidates if isinstance(candidate, dict)), None)
+            checked = [label + (": match" if isinstance(candidate, dict) else ": no match" if candidate is None else ": provider error") for (label, _), candidate in zip(providers, candidates)]
             if result is None:
                 checked.append("UPCitemdb Trial")
                 result = await lookup_upcitemdb(client, code)
