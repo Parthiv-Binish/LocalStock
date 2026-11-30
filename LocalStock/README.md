@@ -24,9 +24,10 @@ Offline-first Android inventory and point-of-sale application for small retail s
 - Barcode scanning; existing local barcode is detected before opening the new-product form
 - POS cart with stock checks, optional customer details, discount, configurable tax percentage and inclusive/exclusive tax mode
 - Transactional checkout: invoice, line snapshots, payment record, legacy sales summary, stock deduction and movement entries commit together
-- Invoice history, PDF export, and audited void operation that restores stock
+- Invoice history, A4 and 80mm receipt PDF export, and audited void operation that restores stock
+- Sales summaries by today / 7-day / 30-day period, payment method and top products
 - Business profile, invoice prefix, default GST, tax mode and low-stock settings
-- Full database ZIP export and restore with archive validation, SHA-256 verification, SQLite integrity check and a pre-restore database copy
+- Daily app-private rolling database backups (last seven snapshots), plus full database ZIP export and restore with archive validation, SHA-256 verification, SQLite integrity check and a retained pre-restore safety copy
 - Product CSV export
 - Unit tests for currency conversion and tax rounding
 
@@ -52,7 +53,7 @@ All shop records are stored locally. No INTERNET permission is declared. The ful
 - No card/UPI payment processing is performed; payment method is only recorded after the shop receives payment separately.
 - GST values are configurable, but the app does not determine tax eligibility, registration, HSN/SAC classification or legal invoice requirements. Verify these with a qualified accountant.
 - Full refunds are not processed through payment providers. Voiding a sale records the action and restores stock; the operator must handle any money refund separately.
-- Automatic scheduled rolling backups are not yet implemented; use manual full backup export.
+- Automatic rolling backups are app-private and cannot protect against device loss, factory reset or uninstall; use manual full backup export to another location.
 - Product CSV is an export only, not a full restore format.
 - PDF layout and receipt-width output need device/printer testing before production.
 - UI automation, Room migration tests, backup/restore instrumentation tests, accessibility checks, real-device camera tests and end-to-end retail acceptance testing remain required.
