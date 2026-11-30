@@ -29,7 +29,7 @@ object MoneyMath {
         lineGrossPaise.forEach { gross ->
             val parts = BigInteger.valueOf(totalDiscountPaise).multiply(BigInteger.valueOf(gross))
                 .divideAndRemainder(denominator)
-            bases += parts[0].longValueExact()
+            bases += parts[0].toLong()
             remainders += parts[1]
         }
         val remaining = totalDiscountPaise - bases.sum()
