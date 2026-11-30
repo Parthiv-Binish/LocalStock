@@ -46,3 +46,9 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("CREATE TABLE IF NOT EXISTS invoice_counters (dateKey TEXT NOT NULL PRIMARY KEY, lastNumber INTEGER NOT NULL)")
     }
 }
+
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE invoices ADD COLUMN taxInclusive INTEGER NOT NULL DEFAULT 0")
+    }
+}
