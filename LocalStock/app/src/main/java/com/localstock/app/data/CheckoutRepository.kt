@@ -44,7 +44,9 @@ class CheckoutRepository(private val db: LocalStockDatabase) {
             val dateKey = SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(Date(now))
             val nextNumber = db.commerceDao().lastInvoiceNumber(dateKey) + 1
             db.commerceDao().saveInvoiceCounter(InvoiceCounter(dateKey, nextNumber))
-            val invoiceNumber = "LS-$dateKey-${nextNumber.toString().padStart(4, '0')}"
+            val configuredPrefix = db.commerceDao().setting("invoice_prefix")?.trim()?.take(8)
+            val prefix = configuredPrefix?.takeIf { it.matches(Regex("[A-Za-z0-9-]+")) } ?: "LS"
+            val invoiceNumber = "$prefix-$dateKey-${nextNumber.toString().padStart(4, '0')}"
             val invoiceId = db.commerceDao().insertInvoice(
                 Invoice(invoiceNumber = invoiceNumber, createdAt = now,
                     customerName = input.customerName?.trim()?.ifBlank { null },
