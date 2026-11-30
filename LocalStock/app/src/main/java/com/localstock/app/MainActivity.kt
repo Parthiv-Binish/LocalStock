@@ -353,7 +353,7 @@ private fun AddProductScreen(db: LocalStockDatabase, initialBarcode: String, onS
                     lookupMessage = "No catalogue match. You can still add this product manually."
                 }
             } catch (e: Exception) {
-                lookupMessage = "Online lookup unavailable. Continue manually; your inventory remains available."
+                lookupMessage = (e.message?.takeIf { it.isNotBlank() } ?: "Online lookup unavailable.") + " You can continue manually; inventory remains available."
             } finally { lookupLoading = false }
         }
     }
