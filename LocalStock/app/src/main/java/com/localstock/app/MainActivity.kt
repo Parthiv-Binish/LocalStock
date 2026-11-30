@@ -695,7 +695,7 @@ private fun BackupScreen(db: LocalStockDatabase) {
                             withContext(Dispatchers.IO) { DatabaseBackup.restore(context, uri, db) }
                             status = "Restore completed. Restarting LocalStock…"
                             (context as? Activity)?.recreate()
-                        } catch (e: Exception) { status = e.message ?: "Restore failed. Reopen the app and verify your data." }
+                        } catch (e: Exception) { status = e.message ?: "Restore failed. Reopen the app and verify your data."; (context as? Activity)?.recreate() }
                     }
                     restoreUri = null
                 }) { Text("Restore") }
