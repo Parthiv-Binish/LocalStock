@@ -15,6 +15,11 @@ class MoneyMathTest {
         assertEquals(1L, MoneyMath.taxPaise(1L, 5000))
     }
 
+    @Test fun extractsTaxFromInclusivePrice() {
+        assertEquals(1800L, MoneyMath.inclusiveTaxPaise(11800L, 1800))
+        assertEquals(0L, MoneyMath.inclusiveTaxPaise(10000L, 0))
+    }
+
     @Test fun convertsPercentageToBasisPoints() {
         assertEquals(1800, MoneyMath.percentToBasisPoints(18.0))
         assertEquals(250, MoneyMath.percentToBasisPoints(2.5))
