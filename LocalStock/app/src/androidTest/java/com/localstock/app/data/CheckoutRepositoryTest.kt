@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -35,11 +36,11 @@ class CheckoutRepositoryTest {
             paymentMethod = "CASH",
             taxRateBasisPoints = 1800
         ))
-        assertEquals(20000L, result.totalPaise)
+        assertEquals(23600L, result.totalPaise)
         assertEquals(2, db.productDao().byId(productId)?.stockQty)
         assertEquals(1, db.commerceDao().linesForInvoice(result.invoiceId).size)
         assertEquals(1, db.commerceDao().paymentsForInvoice(result.invoiceId).size)
-        assertEquals(-2, db.commerceDao().movementsForProduct(productId).firstValue().quantityDelta)
+        assertEquals(-2, db.commerceDao().movementsForProduct(productId).first().quantityDelta)
     }
 
     @Test fun insufficientStockDoesNotCreateInvoiceOrChangeStock() = runBlocking {
@@ -70,5 +71,4 @@ class CheckoutRepositoryTest {
         assertEquals("VOIDED", db.commerceDao().invoiceById(result.invoiceId)?.status)
     }
 
-    private suspend fun Flow<StockMovement>.firstValue(): StockMovement = kotlinx.coroutines.flow.first(this)
 }
