@@ -75,10 +75,20 @@ class CheckoutRepository(private val db: LocalStockDatabase) {
             val configuredPrefix = db.commerceDao().setting("invoice_prefix")?.trim()?.take(8)
             val prefix = configuredPrefix?.takeIf { it.matches(Regex("[A-Za-z0-9-]+")) } ?: "LS"
             val invoiceNumber = "$prefix-$dateKey-${nextNumber.toString().padStart(4, '0')}"
+            val normalizedCustomerName = input.customerName?.trim()?.ifBlank { null }
+            val normalizedCustomerPhone = input.customerPhone?.trim()?.ifBlank { null }
+            if (normalizedCustomerName != null || normalizedCustomerPhone != null) {
+                val existingCustomer = normalizedCustomerPhone?.let { db.commerceDao().customerByPhone(it) }
+                if (existingCustomer != null) {
+                    if (normalizedCustomerName != null) db.commerceDao().updateCustomerName(existingCustomer.id, normalizedCustomerName)
+                } else {
+                    db.commerceDao().insertCustomer(Customer(name = normalizedCustomerName ?: "Customer", phone = normalizedCustomerPhone))
+                }
+            }
             val invoiceId = db.commerceDao().insertInvoice(
                 Invoice(invoiceNumber = invoiceNumber, createdAt = now,
-                    customerName = input.customerName?.trim()?.ifBlank { null },
-                    customerPhone = input.customerPhone?.trim()?.ifBlank { null },
+                    customerName = normalizedCustomerName,
+                    customerPhone = normalizedCustomerPhone,
                     subtotalPaise = subtotal, discountPaise = input.discountPaise,
                     taxPaise = tax, taxInclusive = input.taxInclusive,
                     totalPaise = total, paymentMethod = input.paymentMethod)
