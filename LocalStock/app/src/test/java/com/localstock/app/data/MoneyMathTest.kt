@@ -15,6 +15,12 @@ class MoneyMathTest {
         assertEquals(1L, MoneyMath.taxPaise(1L, 5000))
     }
 
+    @Test fun allocatesDiscountExactlyAcrossLines() {
+        val allocation = MoneyMath.allocateDiscount(100L, listOf(1000L, 2000L, 3000L))
+        assertEquals(100L, allocation.sum())
+        assertEquals(listOf(17L, 33L, 50L), allocation)
+    }
+
     @Test fun extractsTaxFromInclusivePrice() {
         assertEquals(1800L, MoneyMath.inclusiveTaxPaise(11800L, 1800))
         assertEquals(0L, MoneyMath.inclusiveTaxPaise(10000L, 0))
