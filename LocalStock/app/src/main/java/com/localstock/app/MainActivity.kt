@@ -210,7 +210,7 @@ private fun ProductDetailScreen(db: LocalStockDatabase, product: Product, onBack
                 error = "Check product name, SKU, prices, stock threshold and GST."
             } else scope.launch {
                 try {
-                    db.productDao().updateProduct(product.id, name.trim(), category.trim(), brand.trim(), unit.trim().ifBlank { "pcs" },
+                    db.productDao().updateProduct(product.id, name.trim(), sku.trim(), category.trim(), brand.trim(), unit.trim().ifBlank { "pcs" },
                         barcode.trim().ifBlank { null }, c, s, m, description.trim(), MoneyMath.percentToBasisPoints(g), l)
                     onSaved("Product updated.")
                 } catch (e: Exception) { error = e.message ?: "Could not update product. SKU or barcode may already exist." }
