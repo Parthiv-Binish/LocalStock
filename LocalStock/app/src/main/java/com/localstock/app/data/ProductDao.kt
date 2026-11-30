@@ -32,8 +32,8 @@ interface ProductDao {
     @Query("SELECT * FROM products ORDER BY id")
     suspend fun allForExport(): List<Product>
 
-    @Query("UPDATE products SET name=:name, category=:category, brand=:brand, unit=:unit, barcode=:barcode, purchasePrice=:purchase, sellingPrice=:selling, mrpPrice=:mrp, description=:description, gstRateBasisPoints=:gst, lowStockAt=:low, updatedAt=:now WHERE id=:id")
-    suspend fun updateProduct(id: Long, name: String, category: String, brand: String, unit: String, barcode: String?, purchase: Double, selling: Double, mrp: Double, description: String, gst: Int, low: Int, now: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE products SET name=:name, sku=:sku, category=:category, brand=:brand, unit=:unit, barcode=:barcode, purchasePrice=:purchase, sellingPrice=:selling, mrpPrice=:mrp, description=:description, gstRateBasisPoints=:gst, lowStockAt=:low, updatedAt=:now WHERE id=:id")
+    suspend fun updateProduct(id: Long, name: String, sku: String, category: String, brand: String, unit: String, barcode: String?, purchase: Double, selling: Double, mrp: Double, description: String, gst: Int, low: Int, now: Long = System.currentTimeMillis()): Int
 
     @Query("UPDATE products SET stockQty = stockQty + :delta, updatedAt = :now WHERE id = :id AND stockQty + :delta >= 0")
     suspend fun adjustStock(id: Long, delta: Int, now: Long = System.currentTimeMillis()): Int
