@@ -16,6 +16,7 @@ interface CommerceDao {
 
     @Query("SELECT * FROM invoices ORDER BY createdAt DESC") fun observeInvoices(): Flow<List<Invoice>>
     @Query("SELECT * FROM invoices WHERE id = :id LIMIT 1") suspend fun invoiceById(id: Long): Invoice?
+    @Query("UPDATE invoices SET status = :status WHERE id = :id AND status = 'COMPLETED'") suspend fun updateInvoiceStatus(id: Long, status: String): Int
     @Query("SELECT * FROM invoice_lines WHERE invoiceId = :invoiceId ORDER BY id") suspend fun linesForInvoice(invoiceId: Long): List<InvoiceLine>
     @Query("SELECT * FROM payments WHERE invoiceId = :invoiceId ORDER BY paidAt") suspend fun paymentsForInvoice(invoiceId: Long): List<Payment>
     @Query("SELECT * FROM stock_movements WHERE productId = :productId ORDER BY createdAt DESC") fun movementsForProduct(productId: Long): Flow<List<StockMovement>>
