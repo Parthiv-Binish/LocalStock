@@ -80,6 +80,8 @@ private enum class Screen { INVENTORY, BILLING, SCANNER, ADD, PRODUCT, BACKUP, H
 private fun LocalStockApp(db: LocalStockDatabase) {
     var screen by remember { mutableStateOf(Screen.INVENTORY) }
     var scannedBarcode by remember { mutableStateOf("") }
+    var scannerReturnToBilling by remember { mutableStateOf(false) }
+    var billingSearch by remember { mutableStateOf("") }
     var selectedProductId by remember { mutableStateOf<Long?>(null) }
     var search by remember { mutableStateOf("") }
     val products by (if (search.isBlank()) db.productDao().observeAll() else db.productDao().search(search))
@@ -135,15 +137,29 @@ private fun LocalStockApp(db: LocalStockDatabase) {
                         }
                     }
                 }
-                Screen.ADD -> AddProductScreen(db, scannedBarcode, onSaved = { message = "Product saved"; screen = Screen.INVENTORY }, onCancel = { screen = Screen.INVENTORY })
+                Screen.ADD -> AddProductScreen(db, scannedBarcode, onSaved = {
+                    message = "Product saved"
+                    if (scannerReturnToBilling) { scannerReturnToBilling = false; billingSearch = scannedBarcode; screen = Screen.BILLING }
+                    else screen = Screen.INVENTORY
+                }, onCancel = {
+                    if (scannerReturnToBilling) { scannerReturnToBilling = false; screen = Screen.BILLING }
+                    else screen = Screen.INVENTORY
+                })
                 Screen.PRODUCT -> products.firstOrNull { it.id == selectedProductId }?.let { product -> ProductDetailScreen(db, product, onBack = { screen = Screen.INVENTORY }, onSaved = { message = it; screen = Screen.INVENTORY }) } ?: Text("Product not found.")
                 Screen.SCANNER -> ScannerScreen(
                     onBarcode = { code ->
                         scope.launch {
                             val existing = db.productDao().activeByBarcode(code)
                             if (existing != null) {
-                                message = "Already in inventory: ${existing.name}"
-                                screen = Screen.INVENTORY
+                                if (scannerReturnToBilling) {
+                                    billingSearch = code
+                                    scannerReturnToBilling = false
+                                    message = "Found ${existing.name}. Add it to the bill."
+                                    screen = Screen.BILLING
+                                } else {
+                                    message = "Already in inventory: ${existing.name}"
+                                    screen = Screen.INVENTORY
+                                }
                             } else {
                                 scannedBarcode = code
                                 screen = Screen.ADD
@@ -152,7 +168,7 @@ private fun LocalStockApp(db: LocalStockDatabase) {
                     },
                     onManual = { screen = Screen.ADD }
                 )
-                Screen.BILLING -> BillingScreen(db, products, onMessage = { message = it })
+                Screen.BILLING -> BillingScreen(db, products, initialQuery = billingSearch, onScan = { scannerReturnToBilling = true; screen = Screen.SCANNER }, onMessage = { message = it })
                 Screen.HISTORY -> InvoiceHistoryScreen(db, onReports = { screen = Screen.REPORTS })
                 Screen.REPORTS -> SalesReportsScreen(db, onBack = { screen = Screen.HISTORY })
                 Screen.BACKUP -> BackupScreen(db)
@@ -400,8 +416,8 @@ private fun ScannerScreen(onBarcode: (String) -> Unit, onManual: () -> Unit) {
 }
 
 @Composable
-private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMessage: (String) -> Unit) {
-    var query by remember { mutableStateOf("") }
+private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, initialQuery: String, onScan: () -> Unit, onMessage: (String) -> Unit) {
+    var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     var customerName by remember { mutableStateOf("") }
     var customerPhone by remember { mutableStateOf("") }
     var paymentMethod by remember { mutableStateOf("CASH") }
@@ -426,7 +442,10 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
     val taxValue = taxRate.toDoubleOrNull() ?: 0.0
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Text("New bill", style = MaterialTheme.typography.headlineSmall)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("New bill", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+        OutlinedButton(onClick = onScan) { Icon(Icons.Default.QrCodeScanner, null); Text("Scan") }
+    }
     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Find product by name / barcode / SKU") }, singleLine = true)
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items(shown, key = { it.id }) { p ->
