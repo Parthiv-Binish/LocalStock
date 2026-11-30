@@ -17,7 +17,7 @@ class LocalStockMigrationTest {
         val file = context.getDatabasePath("migration-test.db")
         file.parentFile?.mkdirs()
         context.deleteDatabase("migration-test.db")
-        val legacy = SQLiteDatabase.openOrCreateDatabase(file, null)
+        val legacy = SQLiteDatabase.openOrCreateDatabase(file.absolutePath, null)
         legacy.execSQL("""CREATE TABLE products (
             id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, barcode TEXT, sku TEXT NOT NULL,
             name TEXT NOT NULL, category TEXT NOT NULL, purchasePrice REAL NOT NULL,
