@@ -232,7 +232,7 @@ private fun ScannerScreen(onBarcode: (String) -> Unit, onManual: () -> Unit) {
         Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
     } else {
         AndroidView(
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier.fillMaxWidth().height(400.dp),
             factory = { ctx ->
                 val previewView = PreviewView(ctx)
                 val providerFuture = ProcessCameraProvider.getInstance(ctx)
@@ -297,7 +297,7 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
 
     Text("New bill", style = MaterialTheme.typography.headlineSmall)
     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Find product by name / barcode / SKU") }, singleLine = true)
-    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items(shown, key = { it.id }) { p ->
             ListItem(
                 headlineContent = { Text(p.name) },
