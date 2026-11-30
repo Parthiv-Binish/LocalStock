@@ -9,7 +9,7 @@ import androidx.room.RoomDatabase
         Payment::class, StockMovement::class, Customer::class, AppSetting::class,
         InvoiceCounter::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class LocalStockDatabase : RoomDatabase() {
