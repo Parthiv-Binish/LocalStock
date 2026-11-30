@@ -439,6 +439,25 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
         }
     }
     if (cart.isNotEmpty()) {
+        Text("Cart items", style = MaterialTheme.typography.titleMedium)
+        cart.toMap().forEach { (id, quantity) ->
+            val product = products.firstOrNull { it.id == id }
+            if (product != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(product.name, style = MaterialTheme.typography.bodyMedium)
+                    Text("₹${"%.2f".format(product.sellingPrice * quantity)}", style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = {
+                    if (quantity <= 1) cart.remove(id) else cart[id] = quantity - 1
+                }) { Text("−") }
+                Text(quantity.toString())
+                TextButton(onClick = {
+                    if (quantity < product.stockQty) cart[id] = quantity + 1
+                }) { Text("+") }
+                TextButton(onClick = { cart.remove(id) }) { Text("Remove") }
+            }
+        }
+        TextButton(onClick = { cart.clear() }) { Text("Clear cart") }
         OutlinedTextField(customerName, { customerName = it }, Modifier.fillMaxWidth(), label = { Text("Customer name (optional)") }, singleLine = true)
         OutlinedTextField(customerPhone, { customerPhone = it }, Modifier.fillMaxWidth(), label = { Text("Customer phone (optional)") }, singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
