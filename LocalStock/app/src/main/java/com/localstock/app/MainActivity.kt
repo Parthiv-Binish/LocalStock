@@ -547,7 +547,14 @@ private fun InvoiceHistoryScreen(db: LocalStockDatabase) {
     var invoiceToVoid by remember { mutableStateOf<Invoice?>(null) }
     var voidReason by remember { mutableStateOf("Customer cancellation") }
     var shopName by remember { mutableStateOf("My Store") }
-    LaunchedEffect(Unit) { shopName = db.commerceDao().setting("shop_name")?.ifBlank { "My Store" } ?: "My Store" }
+    var shopPhone by remember { mutableStateOf("") }
+    var shopAddress by remember { mutableStateOf("") }
+    var receiptMode by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        shopName = db.commerceDao().setting("shop_name")?.ifBlank { "My Store" } ?: "My Store"
+        shopPhone = db.commerceDao().setting("shop_phone") ?: ""
+        shopAddress = db.commerceDao().setting("shop_address") ?: ""
+    }
     var status by remember { mutableStateOf<String?>(null) }
     var todaySales by remember { mutableLongStateOf(0L) }
     var todayBills by remember { mutableIntStateOf(0) }
@@ -565,7 +572,7 @@ private fun InvoiceHistoryScreen(db: LocalStockDatabase) {
         if (uri != null && invoice != null) scope.launch {
             try {
                 val lines = withContext(Dispatchers.IO) { db.commerceDao().linesForInvoice(invoice.id) }
-                withContext(Dispatchers.IO) { InvoicePdf.write(context, uri, invoice, lines, shopName) }
+                withContext(Dispatchers.IO) { InvoicePdf.write(context, uri, invoice, lines, shopName, shopPhone, shopAddress, receiptMode) }
                 status = "Invoice PDF saved."
             } catch (e: Exception) { status = e.message ?: "Could not create invoice PDF." }
         }
@@ -589,10 +596,16 @@ private fun InvoiceHistoryScreen(db: LocalStockDatabase) {
                         Row {
                             TextButton(onClick = {
                                 selectedInvoice = invoice
-                                pdfLauncher.launch("${invoice.invoiceNumber}.pdf")
-                            }) { Text("Export PDF") }
-                            if (invoice.status == "COMPLETED") TextButton(onClick = { invoiceToVoid = invoice }) { Text("Void sale") }
+                                receiptMode = false
+                                pdfLauncher.launch("${invoice.invoiceNumber}-A4.pdf")
+                            }) { Text("A4 PDF") }
+                            TextButton(onClick = {
+                                selectedInvoice = invoice
+                                receiptMode = true
+                                pdfLauncher.launch("${invoice.invoiceNumber}-receipt.pdf")
+                            }) { Text("80mm receipt") }
                         }
+                        if (invoice.status == "COMPLETED") TextButton(onClick = { invoiceToVoid = invoice }) { Text("Void sale") }
                     }
                 }
             }
