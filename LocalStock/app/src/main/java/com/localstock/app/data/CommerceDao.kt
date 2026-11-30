@@ -22,6 +22,8 @@ interface CommerceDao {
     @Query("SELECT * FROM stock_movements WHERE productId = :productId ORDER BY createdAt DESC") fun movementsForProduct(productId: Long): Flow<List<StockMovement>>
     @Query("SELECT * FROM customers ORDER BY name COLLATE NOCASE") fun observeCustomers(): Flow<List<Customer>>
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertCustomer(customer: Customer): Long
+    @Query("SELECT * FROM customers WHERE phone = :phone LIMIT 1") suspend fun customerByPhone(phone: String): Customer?
+    @Query("UPDATE customers SET name = :name WHERE id = :id") suspend fun updateCustomerName(id: Long, name: String)
     @Query("SELECT * FROM app_settings ORDER BY key") suspend fun allSettings(): List<AppSetting>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putSetting(setting: AppSetting)
     @Query("SELECT value FROM app_settings WHERE key = :key LIMIT 1") suspend fun setting(key: String): String?
