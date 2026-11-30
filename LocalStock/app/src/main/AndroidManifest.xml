@@ -4,6 +4,7 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <application
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:label="LocalStock"
         android:theme="@style/Theme.LocalStock.Splash"
         android:supportsRtl="true">
