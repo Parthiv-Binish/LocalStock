@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,7 +57,7 @@ class CheckoutRepositoryTest {
             }
         }
         assertEquals(1, db.productDao().byId(productId)?.stockQty)
-        assertEquals(null, db.commerceDao().invoiceById(1))
+        assertNull(db.commerceDao().invoiceById(1))
     }
 
     @Test fun voidRestoresStockAndKeepsInvoiceAudit() = runBlocking {
