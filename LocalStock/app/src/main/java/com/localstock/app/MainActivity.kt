@@ -104,7 +104,7 @@ private fun LocalStockApp(db: LocalStockDatabase) {
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(selected = screen == Screen.INVENTORY, onClick = { screen = Screen.INVENTORY }, icon = { Icon(Icons.Default.Inventory2, null) }, label = { Text("Stock") })
-                NavigationBarItem(selected = screen == Screen.BILLING, onClick = { screen = Screen.BILLING }, icon = { Icon(Icons.Default.PointOfSale, null) }, label = { Text("Billing") })
+                NavigationBarItem(selected = screen == Screen.BILLING, onClick = { search = ""; screen = Screen.BILLING }, icon = { Icon(Icons.Default.PointOfSale, null) }, label = { Text("Billing") })
                 NavigationBarItem(selected = screen == Screen.SCANNER, onClick = { screen = Screen.SCANNER }, icon = { Icon(Icons.Default.QrCodeScanner, null) }, label = { Text("Scan") })
                 NavigationBarItem(selected = screen == Screen.HISTORY, onClick = { screen = Screen.HISTORY }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("Sales") })
             }
@@ -168,7 +168,7 @@ private fun LocalStockApp(db: LocalStockDatabase) {
                     },
                     onManual = { screen = Screen.ADD }
                 )
-                Screen.BILLING -> BillingScreen(db, products, initialQuery = billingSearch, onScan = { scannerReturnToBilling = true; screen = Screen.SCANNER }, onMessage = { message = it })
+                Screen.BILLING -> BillingScreen(db, products, initialQuery = billingSearch, onScan = { search = ""; scannerReturnToBilling = true; screen = Screen.SCANNER }, onMessage = { message = it })
                 Screen.HISTORY -> InvoiceHistoryScreen(db, onReports = { screen = Screen.REPORTS })
                 Screen.REPORTS -> SalesReportsScreen(db, onBack = { screen = Screen.HISTORY })
                 Screen.BACKUP -> BackupScreen(db)
