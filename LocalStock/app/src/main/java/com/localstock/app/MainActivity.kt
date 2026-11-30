@@ -364,6 +364,16 @@ private fun ScannerScreen(onBarcode: (String) -> Unit, onManual: () -> Unit) {
     var permissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionGranted = it }
     var scanned by remember { mutableStateOf(false) }
+    val cameraProviderRef = remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var closeScanner by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var shutdownExecutor by remember { mutableStateOf<(() -> Unit)?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            cameraProviderRef.value?.unbindAll()
+            closeScanner?.invoke()
+            shutdownExecutor?.invoke()
+        }
+    }
 
     Text("Scan a product barcode", style = MaterialTheme.typography.headlineSmall)
     Spacer(Modifier.height(8.dp))
@@ -378,6 +388,7 @@ private fun ScannerScreen(onBarcode: (String) -> Unit, onManual: () -> Unit) {
                 val providerFuture = ProcessCameraProvider.getInstance(ctx)
                 providerFuture.addListener({
                     val provider = providerFuture.get()
+                    cameraProviderRef.value = provider
                     val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
                     val options = BarcodeScannerOptions.Builder().setBarcodeFormats(
                         Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A,
@@ -385,8 +396,10 @@ private fun ScannerScreen(onBarcode: (String) -> Unit, onManual: () -> Unit) {
                         Barcode.FORMAT_QR_CODE
                     ).build()
                     val scanner = BarcodeScanning.getClient(options)
+                    closeScanner = { scanner.close() }
                     val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
                     val executor = Executors.newSingleThreadExecutor()
+                    shutdownExecutor = { executor.shutdown() }
                     analysis.setAnalyzer(executor) { proxy ->
                         val media = proxy.image
                         if (media != null && !scanned) {
