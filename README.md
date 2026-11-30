@@ -2,16 +2,16 @@
 
 Offline-first Android inventory and point-of-sale application for small retail shops.
 
-> **Project status: early development.** The repository currently contains an Android starter archive and a cloud build workflow. This is not yet a production-ready POS system. Do not use it for live business transactions until the release checklist and test suite pass.
+> **Project status: development / testing.** The Android app source is under `LocalStock/`. The current cloud build and test results must be checked before installing. This is not yet a production-ready POS system; do not use it for live business transactions until the release checklist and real-device testing pass.
 
 ## Product principles
 
 - Android-native app built with Kotlin and Jetpack Compose.
 - Local SQLite persistence using Room.
 - Barcode scanning using the device camera and on-device ML Kit.
-- No application backend, cloud database, account, mandatory login, or mandatory internet connection.
+- No application backend, cloud database, account, or mandatory login. Internet is optional and used only for barcode product-catalogue lookup; core inventory and billing remain local and work offline.
 - INR (₹) as the initial currency.
-- Full local backup and manual export/import are required before production use.
+- Full local backup and manual export/import are required before production use.\n- Barcode lookup can suggest product name, brand, category, pack image and other catalogue metadata from Open Food Facts, Open Beauty Facts, Open Pet Food Facts and Open Products Facts. Users must confirm suggestions. Purchase cost, selling price, MRP, GST and stock are shop-specific and are never guessed.
 
 ## Repository layout
 
@@ -20,7 +20,7 @@ Offline-first Android inventory and point-of-sale application for small retail s
 - `docs/` — architecture, requirements, testing/release, and privacy documentation.
 - `.github/workflows/android-build.yml` — cloud Android build and test workflow.
 
-The starter archive was extracted into the repository by the initial workflow run and is retained in Git history for traceability.
+The app uses public catalogue data as an optional convenience only. Catalogue coverage and accuracy vary, especially for local and unlisted retail products. Requests are made only after a barcode scan or an explicit lookup action, with a descriptive User-Agent. Open Facts databases are community-maintained and provided under their applicable open-data terms; attribution is shown here and their licensing terms must be respected when redistributing derived datasets.
 
 ## Build in the cloud
 

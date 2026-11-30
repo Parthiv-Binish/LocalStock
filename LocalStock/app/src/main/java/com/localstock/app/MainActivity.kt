@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -63,6 +64,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         val backupRequest = PeriodicWorkRequestBuilder<AutoBackupWorker>(24, TimeUnit.HOURS).build()
         WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
@@ -279,6 +281,9 @@ private fun ProductDetailScreen(db: LocalStockDatabase, product: Product, onBack
 @Composable
 private fun AddProductScreen(db: LocalStockDatabase, initialBarcode: String, onSaved: () -> Unit, onCancel: () -> Unit) {
     var barcode by remember(initialBarcode) { mutableStateOf(initialBarcode) }
+    var lookupLoading by remember { mutableStateOf(false) }
+    var lookupMessage by remember { mutableStateOf<String?>(null) }
+    var lookupDoneFor by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var sku by remember { mutableStateOf("LS-${System.currentTimeMillis().toString().takeLast(8)}") }
     var brand by remember { mutableStateOf("") }
@@ -290,6 +295,32 @@ private fun AddProductScreen(db: LocalStockDatabase, initialBarcode: String, onS
     var quantity by remember { mutableStateOf("0") }
     var low by remember { mutableStateOf("5") }
     var gst by remember { mutableStateOf("0") }
+    val lookupProduct: suspend (String) -> Unit = { code ->
+        if (code.isNotBlank()) {
+            lookupLoading = true
+            lookupMessage = "Looking up product details online…"
+            try {
+                val found = ProductLookupRepository().findByBarcode(code)
+                if (found != null) {
+                    if (name.isBlank()) name = found.name
+                    if (brand.isBlank()) brand = found.brand
+                    if (category.isBlank()) category = found.category
+                    if (unit == "pcs" && found.unit.isNotBlank()) unit = found.unit
+                    lookupMessage = "Product details found via " + found.source + ". Review them, then enter your shop prices and stock."
+                } else {
+                    lookupMessage = "No catalogue match. You can still add this product manually."
+                }
+            } catch (e: Exception) {
+                lookupMessage = "Online lookup unavailable. Continue manually; your inventory remains available."
+            } finally { lookupLoading = false }
+        }
+    }
+    LaunchedEffect(initialBarcode) {
+        if (initialBarcode.isNotBlank() && lookupDoneFor != initialBarcode) {
+            lookupDoneFor = initialBarcode
+            lookupProduct(initialBarcode)
+        }
+    }
     LaunchedEffect(Unit) {
         db.commerceDao().setting("default_low_stock")?.let { low = it }
         db.commerceDao().setting("default_gst_percent")?.let { gst = it }
@@ -301,6 +332,13 @@ private fun AddProductScreen(db: LocalStockDatabase, initialBarcode: String, onS
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Add product", style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(barcode, { barcode = it }, Modifier.fillMaxWidth(), label = { Text("Barcode (optional)") }, singleLine = true)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = { scope.launch { lookupProduct(barcode) } }, enabled = barcode.isNotBlank() && !lookupLoading) {
+                Text("Fetch product details")
+            }
+            if (lookupLoading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        }
+        lookupMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Product name *") }, singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(sku, { sku = it }, Modifier.weight(1f), label = { Text("Internal SKU *") }, singleLine = true)

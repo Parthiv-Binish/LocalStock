@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.LocalStock.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#101820</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_localstock_splash</item>
+        <item name="postSplashScreenTheme">@android:style/Theme.Material.Light.NoActionBar</item>
+    </style>
+</resources>
