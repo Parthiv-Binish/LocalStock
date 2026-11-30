@@ -144,48 +144,76 @@ private fun AddProductScreen(db: LocalStockDatabase, initialBarcode: String, onS
     var barcode by remember(initialBarcode) { mutableStateOf(initialBarcode) }
     var name by remember { mutableStateOf("") }
     var sku by remember { mutableStateOf("LS-${System.currentTimeMillis().toString().takeLast(8)}") }
+    var brand by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }
+    var unit by remember { mutableStateOf("pcs") }
     var purchase by remember { mutableStateOf("") }
     var selling by remember { mutableStateOf("") }
+    var mrp by remember { mutableStateOf("") }
     var quantity by remember { mutableStateOf("0") }
     var low by remember { mutableStateOf("5") }
+    var gst by remember { mutableStateOf("0") }
+    var description by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    Text("Add product", style = MaterialTheme.typography.headlineSmall)
-    OutlinedTextField(barcode, { barcode = it }, Modifier.fillMaxWidth(), label = { Text("Barcode (optional)") }, singleLine = true)
-    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Product name *") }, singleLine = true)
-    OutlinedTextField(sku, { sku = it }, Modifier.fillMaxWidth(), label = { Text("Internal SKU") }, singleLine = true)
-    OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Category") }, singleLine = true)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(purchase, { purchase = it }, Modifier.weight(1f), label = { Text("Cost ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-        OutlinedTextField(selling, { selling = it }, Modifier.weight(1f), label = { Text("Sell ₹ *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(quantity, { quantity = it }, Modifier.weight(1f), label = { Text("Opening stock") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-        OutlinedTextField(low, { low = it }, Modifier.weight(1f), label = { Text("Low stock at") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-    }
-    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
-        Button(onClick = {
-            val price = selling.toDoubleOrNull()
-            val qty = quantity.toIntOrNull()
-            if (name.isBlank() || price == null || price < 0 || qty == null || qty < 0 || sku.isBlank()) {
-                error = "Enter a name, SKU, valid selling price and stock quantity."
-            } else {
-                scope.launch {
-                    try {
-                        db.productDao().insert(Product(
-                            barcode = barcode.trim().ifBlank { null }, sku = sku.trim(), name = name.trim(),
-                            category = category.trim(), purchasePrice = purchase.toDoubleOrNull() ?: 0.0,
-                            sellingPrice = price, stockQty = qty, lowStockAt = low.toIntOrNull() ?: 5
-                        ))
-                        onSaved()
-                    } catch (_: Exception) { error = "Barcode or SKU may already exist. Check inventory." }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Add product", style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(barcode, { barcode = it }, Modifier.fillMaxWidth(), label = { Text("Barcode (optional)") }, singleLine = true)
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Product name *") }, singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(sku, { sku = it }, Modifier.weight(1f), label = { Text("Internal SKU *") }, singleLine = true)
+            OutlinedTextField(unit, { unit = it }, Modifier.weight(1f), label = { Text("Unit") }, singleLine = true)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(brand, { brand = it }, Modifier.weight(1f), label = { Text("Brand") }, singleLine = true)
+            OutlinedTextField(category, { category = it }, Modifier.weight(1f), label = { Text("Category") }, singleLine = true)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(purchase, { purchase = it }, Modifier.weight(1f), label = { Text("Cost ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            OutlinedTextField(selling, { selling = it }, Modifier.weight(1f), label = { Text("Selling ₹ *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(mrp, { mrp = it }, Modifier.weight(1f), label = { Text("MRP ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            OutlinedTextField(gst, { gst = it }, Modifier.weight(1f), label = { Text("GST %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(quantity, { quantity = it }, Modifier.weight(1f), label = { Text("Opening stock") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+            OutlinedTextField(low, { low = it }, Modifier.weight(1f), label = { Text("Low stock at") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+        }
+        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2)
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+            Button(onClick = {
+                val price = selling.toDoubleOrNull()
+                val cost = purchase.toDoubleOrNull() ?: 0.0
+                val retail = mrp.toDoubleOrNull() ?: 0.0
+                val qty = quantity.toIntOrNull()
+                val threshold = low.toIntOrNull()
+                val gstPercent = gst.toDoubleOrNull() ?: 0.0
+                if (name.isBlank() || price == null || qty == null || threshold == null ||
+                    cost < 0 || retail < 0 || qty < 0 || threshold < 0 || gstPercent !in 0.0..100.0 ||
+                    (purchase.isNotBlank() && purchase.toDoubleOrNull() == null) ||
+                    (mrp.isNotBlank() && mrp.toDoubleOrNull() == null) ||
+                    (gst.isNotBlank() && gst.toDoubleOrNull() == null)) {
+                    error = "Check required fields, prices, stock and GST percentage."
+                } else {
+                    scope.launch {
+                        try {
+                            InventoryRepository(db).createProduct(Product(
+                                barcode = barcode.trim().ifBlank { null }, sku = sku.trim(), name = name.trim(),
+                                category = category.trim(), brand = brand.trim(), unit = unit.trim().ifBlank { "pcs" },
+                                purchasePrice = cost, sellingPrice = price, mrpPrice = retail,
+                                stockQty = qty, lowStockAt = threshold, description = description.trim(),
+                                gstRateBasisPoints = MoneyMath.percentToBasisPoints(gstPercent)
+                            ))
+                            onSaved()
+                        } catch (e: Exception) { error = e.message ?: "Could not save product. Check for duplicate SKU or barcode." }
+                    }
                 }
-            }
-        }, modifier = Modifier.weight(1f)) { Text("Save product") }
+            }, modifier = Modifier.weight(1f)) { Text("Save product") }
+        }
     }
 }
 
