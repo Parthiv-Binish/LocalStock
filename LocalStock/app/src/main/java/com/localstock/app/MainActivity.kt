@@ -425,6 +425,7 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
     val discountValue = discount.toDoubleOrNull() ?: 0.0
     val taxValue = taxRate.toDoubleOrNull() ?: 0.0
 
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text("New bill", style = MaterialTheme.typography.headlineSmall)
     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Find product by name / barcode / SKU") }, singleLine = true)
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -515,6 +516,7 @@ private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMes
         },
         modifier = Modifier.fillMaxWidth()
     ) { Text(if (busy) "Saving bill…" else "Complete sale") }
+    }
 }
 
 @Composable
