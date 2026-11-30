@@ -1,0 +1,317 @@
+package com.localstock.app
+
+import android.Manifest
+import android.content.ContentValues
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.PointOfSale
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.room.Room
+import androidx.room.withTransaction
+import kotlinx.coroutines.launch
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
+import com.localstock.app.data.*
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val db = Room.databaseBuilder(applicationContext, LocalStockDatabase::class.java, "localstock.db").build()
+        setContent { LocalStockApp(db) }
+    }
+}
+
+private enum class Screen { INVENTORY, BILLING, SCANNER, ADD, BACKUP }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LocalStockApp(db: LocalStockDatabase) {
+    var screen by remember { mutableStateOf(Screen.INVENTORY) }
+    var scannedBarcode by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    val products by (if (search.isBlank()) db.productDao().observeAll() else db.productDao().search(search))
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val sales by db.saleDao().observeSales().collectAsStateWithLifecycle(initialValue = emptyList())
+    var message by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("LocalStock") },
+                actions = {
+                    IconButton(onClick = { screen = Screen.BACKUP }) { Icon(Icons.Default.Backup, "Backup") }
+                }
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(selected = screen == Screen.INVENTORY, onClick = { screen = Screen.INVENTORY }, icon = { Icon(Icons.Default.Inventory2, null) }, label = { Text("Stock") })
+                NavigationBarItem(selected = screen == Screen.BILLING, onClick = { screen = Screen.BILLING }, icon = { Icon(Icons.Default.PointOfSale, null) }, label = { Text("Billing") })
+                NavigationBarItem(selected = screen == Screen.SCANNER, onClick = { screen = Screen.SCANNER }, icon = { Icon(Icons.Default.QrCodeScanner, null) }, label = { Text("Scan") })
+            }
+        },
+        floatingActionButton = {
+            if (screen == Screen.INVENTORY) FloatingActionButton(onClick = { scannedBarcode = ""; screen = Screen.ADD }) { Icon(Icons.Default.Add, "Add product") }
+        }
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+            when (screen) {
+                Screen.INVENTORY -> {
+                    OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("Search name, SKU or barcode") }, singleLine = true)
+                    Spacer(Modifier.height(12.dp))
+                    Text("${products.size} products", style = MaterialTheme.typography.titleSmall)
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(products, key = { it.id }) { p ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(p.name, style = MaterialTheme.typography.titleMedium)
+                                        Text("SKU ${p.sku}  •  ${p.barcode ?: "No barcode"}", style = MaterialTheme.typography.bodySmall)
+                                        Text("₹${"%.2f".format(p.sellingPrice)}  •  Stock ${p.stockQty}", style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    if (p.stockQty <= p.lowStockAt) AssistChip(onClick = {}, label = { Text("Low stock") })
+                                }
+                            }
+                        }
+                    }
+                }
+                Screen.ADD -> AddProductScreen(db, scannedBarcode, onSaved = { message = "Product saved"; screen = Screen.INVENTORY }, onCancel = { screen = Screen.INVENTORY })
+                Screen.SCANNER -> ScannerScreen(
+                    onBarcode = { code ->
+                        scannedBarcode = code
+                        screen = Screen.ADD
+                    },
+                    onManual = { screen = Screen.ADD }
+                )
+                Screen.BILLING -> BillingScreen(db, products, onMessage = { message = it })
+                Screen.BACKUP -> BackupScreen(db)
+            }
+        }
+    }
+    message?.let { msg ->
+        LaunchedEffect(msg) { kotlinx.coroutines.delay(2200); message = null }
+        SnackbarHost(hostState = remember { SnackbarHostState() })
+        Text(msg, modifier = Modifier.padding(8.dp), color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun AddProductScreen(db: LocalStockDatabase, initialBarcode: String, onSaved: () -> Unit, onCancel: () -> Unit) {
+    var barcode by remember(initialBarcode) { mutableStateOf(initialBarcode) }
+    var name by remember { mutableStateOf("") }
+    var sku by remember { mutableStateOf("LS-${System.currentTimeMillis().toString().takeLast(8)}") }
+    var category by remember { mutableStateOf("") }
+    var purchase by remember { mutableStateOf("") }
+    var selling by remember { mutableStateOf("") }
+    var quantity by remember { mutableStateOf("0") }
+    var low by remember { mutableStateOf("5") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    Text("Add product", style = MaterialTheme.typography.headlineSmall)
+    OutlinedTextField(barcode, { barcode = it }, Modifier.fillMaxWidth(), label = { Text("Barcode (optional)") }, singleLine = true)
+    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Product name *") }, singleLine = true)
+    OutlinedTextField(sku, { sku = it }, Modifier.fillMaxWidth(), label = { Text("Internal SKU") }, singleLine = true)
+    OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Category") }, singleLine = true)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(purchase, { purchase = it }, Modifier.weight(1f), label = { Text("Cost ₹") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+        OutlinedTextField(selling, { selling = it }, Modifier.weight(1f), label = { Text("Sell ₹ *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(quantity, { quantity = it }, Modifier.weight(1f), label = { Text("Opening stock") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+        OutlinedTextField(low, { low = it }, Modifier.weight(1f), label = { Text("Low stock at") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+    }
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+        Button(onClick = {
+            val price = selling.toDoubleOrNull()
+            val qty = quantity.toIntOrNull()
+            if (name.isBlank() || price == null || price < 0 || qty == null || qty < 0 || sku.isBlank()) {
+                error = "Enter a name, SKU, valid selling price and stock quantity."
+            } else {
+                scope.launch {
+                    try {
+                        db.productDao().insert(Product(
+                            barcode = barcode.trim().ifBlank { null }, sku = sku.trim(), name = name.trim(),
+                            category = category.trim(), purchasePrice = purchase.toDoubleOrNull() ?: 0.0,
+                            sellingPrice = price, stockQty = qty, lowStockAt = low.toIntOrNull() ?: 5
+                        ))
+                        onSaved()
+                    } catch (_: Exception) { error = "Barcode or SKU may already exist. Check inventory." }
+                }
+            }
+        }, modifier = Modifier.weight(1f)) { Text("Save product") }
+    }
+}
+
+@Composable
+private fun ScannerScreen(onBarcode: (String) -> Unit, onManual: () -> Unit) {
+    val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var permissionGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionGranted = it }
+    var scanned by remember { mutableStateOf(false) }
+
+    Text("Scan a product barcode", style = MaterialTheme.typography.headlineSmall)
+    Spacer(Modifier.height(8.dp))
+    if (!permissionGranted) {
+        Text("Camera permission is needed to scan barcodes.")
+        Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
+    } else {
+        AndroidView(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            factory = { ctx ->
+                val previewView = PreviewView(ctx)
+                val providerFuture = ProcessCameraProvider.getInstance(ctx)
+                providerFuture.addListener({
+                    val provider = providerFuture.get()
+                    val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
+                    val options = BarcodeScannerOptions.Builder().setBarcodeFormats(
+                        Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A,
+                        Barcode.FORMAT_UPC_E, Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39,
+                        Barcode.FORMAT_QR_CODE
+                    ).build()
+                    val scanner = BarcodeScanning.getClient(options)
+                    val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                    val executor = Executors.newSingleThreadExecutor()
+                    analysis.setAnalyzer(executor) { proxy ->
+                        val media = proxy.image
+                        if (media != null && !scanned) {
+                            val image = InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees)
+                            scanner.process(image)
+                                .addOnSuccessListener { codes ->
+                                    val value = codes.firstOrNull()?.rawValue
+                                    if (!value.isNullOrBlank() && !scanned) {
+                                        scanned = true
+                                        previewView.post { onBarcode(value) }
+                                    }
+                                }
+                                .addOnCompleteListener { proxy.close() }
+                        } else proxy.close()
+                    }
+                    try {
+                        provider.unbindAll()
+                        provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                    } catch (_: Exception) { }
+                }, ContextCompat.getMainExecutor(ctx))
+                previewView
+            }
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) { Text("Enter product manually") }
+}
+
+@Composable
+private fun BillingScreen(db: LocalStockDatabase, products: List<Product>, onMessage: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val cart = remember { mutableStateMapOf<Long, Int>() }
+    val scope = rememberCoroutineScope()
+    val shown = products.filter { it.name.contains(query, true) || it.barcode?.contains(query) == true || it.sku.contains(query, true) }
+    val total = cart.entries.sumOf { (id, qty) -> (products.firstOrNull { it.id == id }?.sellingPrice ?: 0.0) * qty }
+
+    Text("New bill", style = MaterialTheme.typography.headlineSmall)
+    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Find product by name / barcode") }, singleLine = true)
+    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(shown, key = { it.id }) { p ->
+            ListItem(
+                headlineContent = { Text(p.name) },
+                supportingContent = { Text("₹${"%.2f".format(p.sellingPrice)} • Available ${p.stockQty}") },
+                trailingContent = {
+                    Button(onClick = { if (p.stockQty > (cart[p.id] ?: 0)) cart[p.id] = (cart[p.id] ?: 0) + 1 }) { Text("Add") }
+                }
+            )
+        }
+    }
+    Divider()
+    Text("Items: ${cart.values.sum()}    Total: ₹${"%.2f".format(total)}", style = MaterialTheme.typography.titleLarge)
+    Button(
+        enabled = cart.isNotEmpty(),
+        onClick = {
+            scope.launch {
+                var success = true
+                db.withTransaction {
+                    cart.forEach { (id, qty) ->
+                        if (db.productDao().deductStock(id, qty) == 0) success = false
+                    }
+                    if (success) db.saleDao().insert(Sale(total = total, itemCount = cart.values.sum()))
+                }
+                if (success) { cart.clear(); onMessage("Sale completed and stock updated") }
+                else onMessage("Not enough stock. Bill was not completed.")
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Complete sale") }
+}
+
+@Composable
+private fun BackupScreen(db: LocalStockDatabase) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("Back up your inventory to a file you control.") }
+    Text("Backup & restore", style = MaterialTheme.typography.headlineSmall)
+    Text("Local automatic database storage is always active. Export a copy regularly and keep it somewhere safe.", style = MaterialTheme.typography.bodyMedium)
+    Spacer(Modifier.height(12.dp))
+    Button(onClick = {
+        scope.launch {
+            val rows = db.productDao().allForExport()
+            val csv = buildString {
+                appendLine("id,barcode,sku,name,category,purchasePrice,sellingPrice,stockQty,lowStockAt")
+                rows.forEach { p ->
+                    fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
+                    appendLine("${p.id},${q(p.barcode ?: "")},${q(p.sku)},${q(p.name)},${q(p.category)},${p.purchasePrice},${p.sellingPrice},${p.stockQty},${p.lowStockAt}")
+                }
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, "localstock-products-${System.currentTimeMillis()}.csv")
+                put(MediaStore.Downloads.MIME_TYPE, "text/csv")
+            }
+            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            if (uri != null) {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray()) }
+                status = "Product CSV exported to Downloads."
+            } else status = "Export failed. Try again."
+        }
+    }, modifier = Modifier.fillMaxWidth()) { Text("Export products CSV") }
+    Spacer(Modifier.height(8.dp))
+    Text(status)
+    Spacer(Modifier.height(16.dp))
+    Text("Important: CSV export currently covers product records. Full database backup/restore including sales history is the next implementation milestone.", style = MaterialTheme.typography.bodySmall)
+}
