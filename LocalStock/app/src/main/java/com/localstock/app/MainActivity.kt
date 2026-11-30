@@ -78,6 +78,7 @@ private fun LocalStockApp(db: LocalStockDatabase) {
     val sales by db.saleDao().observeSales().collectAsStateWithLifecycle(initialValue = emptyList())
     var message by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     Scaffold(
         topBar = {
@@ -125,8 +126,16 @@ private fun LocalStockApp(db: LocalStockDatabase) {
                 Screen.ADD -> AddProductScreen(db, scannedBarcode, onSaved = { message = "Product saved"; screen = Screen.INVENTORY }, onCancel = { screen = Screen.INVENTORY })
                 Screen.SCANNER -> ScannerScreen(
                     onBarcode = { code ->
-                        scannedBarcode = code
-                        screen = Screen.ADD
+                        scope.launch {
+                            val existing = db.productDao().activeByBarcode(code)
+                            if (existing != null) {
+                                message = "Already in inventory: ${existing.name}"
+                                screen = Screen.INVENTORY
+                            } else {
+                                scannedBarcode = code
+                                screen = Screen.ADD
+                            }
+                        }
                     },
                     onManual = { screen = Screen.ADD }
                 )
@@ -157,6 +166,7 @@ private fun AddProductScreen(db: LocalStockDatabase, initialBarcode: String, onS
     var mrp by remember { mutableStateOf("") }
     var quantity by remember { mutableStateOf("0") }
     var low by remember { mutableStateOf("5") }
+    LaunchedEffect(Unit) { db.commerceDao().setting("default_low_stock")?.let { low = it } }
     var gst by remember { mutableStateOf("0") }
     var description by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
