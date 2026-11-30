@@ -1,10 +1,8 @@
 package com.localstock.app
 
 import android.Manifest
-import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -631,6 +629,19 @@ private fun BackupScreen(db: LocalStockDatabase) {
     var status by remember { mutableStateOf("Export a complete encrypted-by-transport backup file and keep it somewhere safe. The backup itself is not password protected.") }
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var confirmRestore by remember { mutableStateOf(false) }
+    var pendingCsv by remember { mutableStateOf("") }
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val csv = pendingCsv
+        if (uri != null && csv.isNotEmpty()) scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+                        ?: error("Could not open CSV destination.")
+                }
+                status = "Product CSV exported."
+            } catch (e: Exception) { status = e.message ?: "CSV export failed." }
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) scope.launch {
@@ -651,11 +662,6 @@ private fun BackupScreen(db: LocalStockDatabase) {
     Button(onClick = { exportLauncher.launch("LocalStock-backup-${System.currentTimeMillis()}.zip") }, modifier = Modifier.fillMaxWidth()) {
         Text("Export full backup")
     }
-    OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) {
-        Text("Restore from backup")
-    }
-    Spacer(Modifier.height(12.dp))
-    Text("You can also export a spreadsheet of product records.")
     OutlinedButton(onClick = {
         scope.launch {
             try {
@@ -667,15 +673,8 @@ private fun BackupScreen(db: LocalStockDatabase) {
                         appendLine("${p.id},${q(p.barcode ?: "")},${q(p.sku)},${q(p.name)},${q(p.brand)},${q(p.category)},${q(p.unit)},${p.purchasePrice},${p.sellingPrice},${p.mrpPrice},${p.stockQty},${p.lowStockAt},${p.gstRateBasisPoints},${p.isArchived}")
                     }
                 }
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, "localstock-products-${System.currentTimeMillis()}.csv")
-                    put(MediaStore.Downloads.MIME_TYPE, "text/csv")
-                }
-                val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                if (uri != null) {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
-                    status = "Product CSV exported to Downloads."
-                } else status = "CSV export failed."
+                pendingCsv = csv
+                csvLauncher.launch("localstock-products-${System.currentTimeMillis()}.csv")
             } catch (e: Exception) { status = e.message ?: "CSV export failed." }
         }
     }, modifier = Modifier.fillMaxWidth()) { Text("Export products CSV") }
