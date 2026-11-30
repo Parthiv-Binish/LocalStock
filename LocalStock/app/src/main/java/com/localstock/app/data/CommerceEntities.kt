@@ -75,3 +75,16 @@ data class AppSetting(@PrimaryKey val key: String, val value: String)
 
 @Entity(tableName = "invoice_counters")
 data class InvoiceCounter(@PrimaryKey val dateKey: String, val lastNumber: Int)
+
+data class PaymentSummary(
+    val paymentMethod: String,
+    val totalPaise: Long,
+    val billCount: Int
+)
+
+data class ProductSalesSummary(
+    val productName: String,
+    val quantitySold: Long,
+    val revenuePaise: Long,
+    val costPaise: Long
+)
