@@ -262,8 +262,11 @@ private fun AddProductScreen(db: LocalStockDatabase, initialBarcode: String, onS
     var mrp by remember { mutableStateOf("") }
     var quantity by remember { mutableStateOf("0") }
     var low by remember { mutableStateOf("5") }
-    LaunchedEffect(Unit) { db.commerceDao().setting("default_low_stock")?.let { low = it } }
     var gst by remember { mutableStateOf("0") }
+    LaunchedEffect(Unit) {
+        db.commerceDao().setting("default_low_stock")?.let { low = it }
+        db.commerceDao().setting("default_gst_percent")?.let { gst = it }
+    }
     var description by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
