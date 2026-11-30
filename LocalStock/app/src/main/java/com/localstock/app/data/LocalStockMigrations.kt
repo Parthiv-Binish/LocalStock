@@ -5,6 +5,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE products ADD COLUMN brand TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE products ADD COLUMN unit TEXT NOT NULL DEFAULT 'pcs'")
+        db.execSQL("ALTER TABLE products ADD COLUMN mrpPrice REAL NOT NULL DEFAULT 0.0")
+        db.execSQL("ALTER TABLE products ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE products ADD COLUMN gstRateBasisPoints INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE products ADD COLUMN isArchived INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE products SET sku = sku || '-DUP-' || id WHERE id NOT IN (SELECT MIN(id) FROM products GROUP BY sku)")
+        db.execSQL("UPDATE products SET barcode = NULL WHERE barcode IS NOT NULL AND id NOT IN (SELECT MIN(id) FROM products WHERE barcode IS NOT NULL GROUP BY barcode)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_products_sku ON products(sku)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_products_barcode ON products(barcode)")
         db.execSQL("""CREATE TABLE IF NOT EXISTS invoices (
             id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, invoiceNumber TEXT NOT NULL,
             createdAt INTEGER NOT NULL, customerName TEXT, customerPhone TEXT,
