@@ -109,7 +109,10 @@ private fun LocalStockApp(db: LocalStockDatabase) {
                 Screen.INVENTORY -> {
                     OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("Search name, SKU or barcode") }, singleLine = true)
                     Spacer(Modifier.height(12.dp))
-                    Text("${products.size} products", style = MaterialTheme.typography.titleSmall)
+                    val lowCount = products.count { it.stockQty <= it.lowStockAt }
+                    val stockValue = products.sumOf { it.purchasePrice * it.stockQty }
+                    Text("${products.size} products • $lowCount low stock", style = MaterialTheme.typography.titleSmall)
+                    Text("Stock cost value: ₹${"%.2f".format(stockValue)}", style = MaterialTheme.typography.bodySmall)
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(products, key = { it.id }) { p ->
                             Card(Modifier.fillMaxWidth().clickable { selectedProductId = p.id; screen = Screen.PRODUCT }) {
@@ -545,6 +548,17 @@ private fun InvoiceHistoryScreen(db: LocalStockDatabase) {
     var shopName by remember { mutableStateOf("My Store") }
     LaunchedEffect(Unit) { shopName = db.commerceDao().setting("shop_name")?.ifBlank { "My Store" } ?: "My Store" }
     var status by remember { mutableStateOf<String?>(null) }
+    var todaySales by remember { mutableLongStateOf(0L) }
+    var todayBills by remember { mutableIntStateOf(0) }
+    LaunchedEffect(invoices) {
+        val day = java.util.Calendar.getInstance()
+        day.set(java.util.Calendar.HOUR_OF_DAY, 0); day.set(java.util.Calendar.MINUTE, 0)
+        day.set(java.util.Calendar.SECOND, 0); day.set(java.util.Calendar.MILLISECOND, 0)
+        val from = day.timeInMillis
+        day.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        todaySales = db.commerceDao().salesTotalBetween(from, day.timeInMillis)
+        todayBills = db.commerceDao().salesCountBetween(from, day.timeInMillis)
+    }
     val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         val invoice = selectedInvoice
         if (uri != null && invoice != null) scope.launch {
@@ -556,7 +570,8 @@ private fun InvoiceHistoryScreen(db: LocalStockDatabase) {
         }
     }
     Text("Sales history", style = MaterialTheme.typography.headlineSmall)
-    Text("${invoices.size} invoices", style = MaterialTheme.typography.bodySmall)
+    Text("Today: ₹${"%.2f".format(todaySales / 100.0)} • $todayBills bills", style = MaterialTheme.typography.titleMedium)
+    Text("${invoices.size} invoices total", style = MaterialTheme.typography.bodySmall)
     status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     if (invoices.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
