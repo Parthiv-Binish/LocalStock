@@ -1,5 +1,6 @@
 package com.localstock.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -16,10 +17,10 @@ data class Product(
     val stockQty: Int,
     val lowStockAt: Int = 5,
     val updatedAt: Long = System.currentTimeMillis(),
-    val brand: String = "",
-    val unit: String = "pcs",
-    val mrpPrice: Double = 0.0,
-    val description: String = "",
-    val gstRateBasisPoints: Int = 0,
-    val isArchived: Boolean = false
+    @ColumnInfo(defaultValue = "''") val brand: String = "",
+    @ColumnInfo(defaultValue = "'pcs'") val unit: String = "pcs",
+    @ColumnInfo(defaultValue = "0.0") val mrpPrice: Double = 0.0,
+    @ColumnInfo(defaultValue = "''") val description: String = "",
+    @ColumnInfo(defaultValue = "0") val gstRateBasisPoints: Int = 0,
+    @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false
 )
