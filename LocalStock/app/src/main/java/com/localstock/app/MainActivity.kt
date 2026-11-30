@@ -540,6 +540,8 @@ private fun InvoiceHistoryScreen(db: LocalStockDatabase) {
     val invoices by db.commerceDao().observeInvoices().collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
     var selectedInvoice by remember { mutableStateOf<Invoice?>(null) }
+    var invoiceToVoid by remember { mutableStateOf<Invoice?>(null) }
+    var voidReason by remember { mutableStateOf("Customer cancellation") }
     var shopName by remember { mutableStateOf("My Store") }
     LaunchedEffect(Unit) { shopName = db.commerceDao().setting("shop_name")?.ifBlank { "My Store" } ?: "My Store" }
     var status by remember { mutableStateOf<String?>(null) }
@@ -568,16 +570,44 @@ private fun InvoiceHistoryScreen(db: LocalStockDatabase) {
                         Text(invoice.invoiceNumber, style = MaterialTheme.typography.titleMedium)
                         Text(java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(invoice.createdAt)))
                         Text("₹${"%.2f".format(invoice.totalPaise / 100.0)} • ${invoice.paymentMethod} • ${invoice.status}")
-                        TextButton(onClick = {
-                            selectedInvoice = invoice
-                            pdfLauncher.launch("${invoice.invoiceNumber}.pdf")
-                        }) { Text("Export invoice PDF") }
+                        Row {
+                            TextButton(onClick = {
+                                selectedInvoice = invoice
+                                pdfLauncher.launch("${invoice.invoiceNumber}.pdf")
+                            }) { Text("Export PDF") }
+                            if (invoice.status == "COMPLETED") TextButton(onClick = { invoiceToVoid = invoice }) { Text("Void sale") }
+                        }
                     }
                 }
             }
         }
     }
+    invoiceToVoid?.let { invoice ->
+        AlertDialog(
+            onDismissRequest = { invoiceToVoid = null },
+            title = { Text("Void ${invoice.invoiceNumber}?") },
+            text = {
+                Column {
+                    Text("This records a void and restores the sold quantities to inventory. It does not process a bank, UPI or card refund.")
+                    OutlinedTextField(voidReason, { voidReason = it }, Modifier.fillMaxWidth(), label = { Text("Reason") })
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    invoiceToVoid = null
+                    scope.launch {
+                        try {
+                            RefundRepository(db).voidSale(invoice.id, voidReason)
+                            status = "Invoice voided and stock restored."
+                        } catch (e: Exception) { status = e.message ?: "Could not void invoice." }
+                    }
+                }) { Text("Confirm void") }
+            },
+            dismissButton = { TextButton(onClick = { invoiceToVoid = null }) { Text("Cancel") } }
+        )
+    }
 }
+
 
 @Composable
 private fun BackupScreen(db: LocalStockDatabase) {
